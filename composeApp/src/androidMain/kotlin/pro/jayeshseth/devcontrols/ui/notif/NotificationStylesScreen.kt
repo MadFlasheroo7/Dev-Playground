@@ -246,7 +246,7 @@ fun NotificationStylesScreen(onBack: () -> Unit) {
                 post(context, 3, base().setStyle(
                     NotificationCompat.MessagingStyle(me)
                         .addMessage("Hey, you up?", System.currentTimeMillis() - 60000, them)
-                        .addMessage("Building Dev Controls 😄", System.currentTimeMillis(), me)
+                        .addMessage("Building Dev Controls", System.currentTimeMillis(), me)
                 ))
             }
             Btn("Big Picture") {

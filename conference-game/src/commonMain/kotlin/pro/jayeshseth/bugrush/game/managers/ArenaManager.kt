@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextMeasurer
 import com.pandulapeter.kubriko.Kubriko
 import com.pandulapeter.kubriko.gamepadInput.GamepadButton
+import com.pandulapeter.kubriko.gamepadInput.GamepadInputManager
+import com.pandulapeter.kubriko.gamepadInput.GamepadState
 import pro.jayeshseth.bugrush.audio.NoOpSoundPlayer
 import pro.jayeshseth.bugrush.audio.SoundEffect
 import pro.jayeshseth.bugrush.audio.SoundPlayer
@@ -15,6 +17,7 @@ import pro.jayeshseth.bugrush.game.actors.CompanionDroneVoxelActor
 import pro.jayeshseth.bugrush.game.actors.CrateVoxelActor
 import pro.jayeshseth.bugrush.game.actors.DamageResult
 import pro.jayeshseth.bugrush.game.actors.DataRelayTowerActor
+import pro.jayeshseth.bugrush.game.actors.DecoyVoxelActor
 import pro.jayeshseth.bugrush.game.actors.BountyBeaconVoxelActor
 import pro.jayeshseth.bugrush.game.actors.ElevatorPadVoxelActor
 import pro.jayeshseth.bugrush.game.actors.ExplosiveBarrelVoxelActor
@@ -104,6 +107,61 @@ data class FloorTrace(
     )
 }
 
+class ArenaChunk(
+    val chunkX: Int,
+    val chunkY: Int,
+    val minWorldX: Float,
+    val maxWorldX: Float,
+    val minWorldY: Float,
+    val maxWorldY: Float
+) {
+    val floorCuboids = mutableListOf<VoxelCuboid>()
+    val staticPropCuboids = mutableListOf<VoxelCuboid>()
+    val centerX: Float = (minWorldX + maxWorldX) * 0.5f
+    val centerY: Float = (minWorldY + maxWorldY) * 0.5f
+
+    fun clear() {
+        floorCuboids.clear()
+        staticPropCuboids.clear()
+    }
+}
+
+data class ProceduralIsland(
+    val centerX: Float,
+    val centerY: Float,
+    val radius: Float,
+    val jitterSeed: Float,
+    val districtIndex: Int,
+    val districtName: String
+)
+
+enum class ScreenShakeTier(val intensity: Float) {
+    MICRO(3f),
+    MEDIUM(7f),
+    HEAVY(16f),
+    CATACLYSM(24f)
+}
+
+enum class CrisisEvent(
+    val title: String,
+    val description: String,
+    val durationSeconds: Int,
+    val bannerColor: Color
+) {
+    MEMORY_LEAK_SURGE(
+        title = "CRISIS: MEMORY LEAK SURGE",
+        description = "TOXIC GREEN BUGS INCOMING • 2X SCORE MULTIPLIER ACTIVE!",
+        durationSeconds = 15,
+        bannerColor = Color(0xFF00E676)
+    ),
+    GRID_OVERCHARGE(
+        title = "CRISIS: GRID OVERCHARGE",
+        description = "DEFENSIVE LASERS OVERCLOCKED • INFINITE REFACTOR FIREWALL!",
+        durationSeconds = 15,
+        bannerColor = Color(0xFFFF007F)
+    )
+}
+
 class ArenaManager(
     var soundPlayer: SoundPlayer = NoOpSoundPlayer,
     val spaceBackground: SpaceBackground = NoOpSpaceBackground
@@ -111,6 +169,20 @@ class ArenaManager(
 
     private val actorManager by manager<ActorManager>()
     private val stateManager by manager<StateManager>()
+    var gamepadInputManager: GamepadInputManager? = null
+
+    // Track button & trigger states for edge-triggered gamepad handling
+    var actionCooldownMs: Int = 0
+    private var wasDpadUpPressed = false
+    private var wasDpadDownPressed = false
+    private var wasSlideLeftPressed = false
+    private var wasSlideRightPressed = false
+    private var wasRtPressed = false
+    private var wasSouthPressed = false
+    private var wasMenuPressed = false
+    private var wasBackPressed = false
+    private var wasCodexPressed = false
+    private var wasRanksTogglePressed = false
 
     private val _sessionState = MutableStateFlow(GameSessionState.STARTUP)
     val sessionState = _sessionState.asStateFlow()
@@ -135,16 +207,42 @@ class ArenaManager(
     private val _startupMenuIndex = MutableStateFlow(0)
     val startupMenuIndex = _startupMenuIndex.asStateFlow()
 
+    fun navigateStartupMenu(delta: Int) {
+        _startupMenuIndex.value = (_startupMenuIndex.value + delta).mod(3)
+    }
+
     fun moveStartupMenuUp() {
-        _startupMenuIndex.value = 0
+        navigateStartupMenu(-1)
     }
 
     fun moveStartupMenuDown() {
-        _startupMenuIndex.value = 1
+        navigateStartupMenu(1)
     }
 
     fun selectStartupMenuItem(index: Int) {
-        _startupMenuIndex.value = index.coerceIn(0, 1)
+        _startupMenuIndex.value = index.coerceIn(0, 2)
+    }
+
+    fun confirmStartupMenuSelection() {
+        if (_isStartupLeaderboardVisible.value) {
+            closeStartupLeaderboard()
+            soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+            return
+        }
+        when (_startupMenuIndex.value) {
+            0 -> {
+                soundPlayer.playSfx(SoundEffect.TRIVIA_CORRECT)
+                startNameEntry()
+            }
+            1 -> {
+                soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+                openStartupBriefing()
+            }
+            2 -> {
+                soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+                openStartupLeaderboard()
+            }
+        }
     }
 
     private val _remainingTimeSeconds = MutableStateFlow(120)
@@ -152,6 +250,11 @@ class ArenaManager(
 
     private val _score = MutableStateFlow(0)
     val score = _score.asStateFlow()
+
+    fun addScore(points: Int, allowDuringTrivia: Boolean = false) {
+        if (_sessionState.value == GameSessionState.TRIVIA_MODAL && !allowDuringTrivia) return
+        _score.value += points
+    }
 
     private val _multiplier = MutableStateFlow(1)
     val multiplier = _multiplier.asStateFlow()
@@ -204,12 +307,36 @@ class ArenaManager(
     private val _triviaLockoutRemainingMs = MutableStateFlow(0)
     val triviaLockoutRemainingMs = _triviaLockoutRemainingMs.asStateFlow()
 
+    private val _triviaSelectedAnswerIndex = MutableStateFlow<Int?>(null)
+    val triviaSelectedAnswerIndex = _triviaSelectedAnswerIndex.asStateFlow()
+
+    private val _triviaRevealedAnswerIndex = MutableStateFlow<Int?>(null)
+    val triviaRevealedAnswerIndex = _triviaRevealedAnswerIndex.asStateFlow()
+
+    private val _triviaRevealCountdownMs = MutableStateFlow(0)
+    val triviaRevealCountdownMs = _triviaRevealCountdownMs.asStateFlow()
+
+    private val _triviaPickupCooldownMs = MutableStateFlow(0)
+    val triviaPickupCooldownMs = _triviaPickupCooldownMs.asStateFlow()
+
+    private val _ultimateMagnetRemainingMs = MutableStateFlow(0)
+    val ultimateMagnetRemainingMs = _ultimateMagnetRemainingMs.asStateFlow()
+
     // Conference Developer Handle
-    private val _playerHandle = MutableStateFlow("Dev_Kotlin_${Random.nextInt(10, 99)}")
+    private val _playerHandle = MutableStateFlow("")
     val playerHandle = _playerHandle.asStateFlow()
 
     fun updatePlayerHandle(newHandle: String) {
         _playerHandle.value = newHandle
+    }
+
+    val proceduralIslands = mutableListOf<ProceduralIsland>()
+
+    private val _activeWorldSeed = MutableStateFlow(0L)
+    val activeWorldSeed = _activeWorldSeed.asStateFlow()
+
+    fun computeWorldSeed(handle: String = playerHandle.value, floor: Int = currentFloor.value): Long {
+        return Companion.computeWorldSeed(handle, floor)
     }
 
     fun setScoreForTest(value: Int) {
@@ -235,13 +362,42 @@ class ArenaManager(
     private val _perkSelectionOptions = MutableStateFlow<List<VersionPerk>?>(null)
     val perkSelectionOptions = _perkSelectionOptions.asStateFlow()
 
-    // Screen Shake
+    // Chargeable Archetype Ultimate Ability
+    private val _ultimateMeter = MutableStateFlow(0f)
+    val ultimateMeter: StateFlow<Float> = _ultimateMeter.asStateFlow()
+
+    // Weapon Evolution
+    private val _isWeaponEvolved = MutableStateFlow(false)
+    val isWeaponEvolved: StateFlow<Boolean> = _isWeaponEvolved.asStateFlow()
+
+    // Dynamic Crisis Events
+    private val _activeCrisisEvent = MutableStateFlow<CrisisEvent?>(null)
+    val activeCrisisEvent: StateFlow<CrisisEvent?> = _activeCrisisEvent.asStateFlow()
+
+    private val _activeCrisisTimerSeconds = MutableStateFlow(0)
+    val activeCrisisTimerSeconds: StateFlow<Int> = _activeCrisisTimerSeconds.asStateFlow()
+
+    private var crisisSchedulerTimerMs: Int = 50000
+    private var crisisAccumulatorMs: Int = 0
+
+    // Screen Shake & Hit-Stop
     var shakeIntensity: Float = 0f
-    val shakeOffsetX: Float get() = if (shakeIntensity > 0.01f) (Random.nextFloat() * 2f - 1f) * shakeIntensity else 0f
-    val shakeOffsetY: Float get() = if (shakeIntensity > 0.01f) (Random.nextFloat() * 2f - 1f) * shakeIntensity else 0f
+    val shakeOffsetX: Float get() = if (shakeIntensity > 0.01f) (Random.nextFloat() * 2f - 1f) * (shakeIntensity * 0.15f).coerceAtMost(5f) else 0f
+    val shakeOffsetY: Float get() = if (shakeIntensity > 0.01f) (Random.nextFloat() * 2f - 1f) * (shakeIntensity * 0.15f).coerceAtMost(5f) else 0f
 
     fun addScreenShake(amount: Float) {
         shakeIntensity = (shakeIntensity + amount).coerceAtMost(32f)
+    }
+
+    fun triggerScreenShake(tier: ScreenShakeTier) {
+        addScreenShake(tier.intensity)
+    }
+
+    var hitStopTimerMs: Int = 0
+    var roundOverInputCooldownMs: Int = 0
+
+    fun triggerHitStop(durationMs: Int = 45) {
+        hitStopTimerMs = durationMs
     }
 
     // Floating Combat Text & Physics Debris Particles
@@ -274,7 +430,7 @@ class ArenaManager(
         }
     }
 
-    var player = PlayerVoxelActor(1900f, 1900f, archetype = _selectedArchetype.value)
+    var player = PlayerVoxelActor(3100f, 3100f, archetype = _selectedArchetype.value)
 
     // Active Weapon & Defensive Shield States
     private val _activeWeapon = MutableStateFlow(player.activeWeapon)
@@ -319,10 +475,22 @@ class ArenaManager(
             val dy = worldY - player.posY
             return (dx * dx + dy * dy) <= (1100f * 1100f)
         }
-        val (sx, sy) = projectWorldToScreen(worldX, worldY, groundZ)
+        val scX = screenWidth * 0.5f + shakeOffsetX
+        val scY = screenHeight * 0.55f + shakeOffsetY
+        val offset = pro.jayeshseth.bugrush.game.renderer.IsometricProjection.project(
+            worldX = worldX,
+            worldY = worldY,
+            worldZ = groundZ,
+            cameraCenterX = smoothCameraX,
+            cameraCenterY = smoothCameraY,
+            screenCenterX = scX,
+            screenCenterY = scY,
+            zoom = smoothZoom,
+            cameraAngleRad = currentCameraAngleRad
+        )
         return pro.jayeshseth.bugrush.game.renderer.IsometricProjection.isInViewport(
-            screenX = sx,
-            screenY = sy,
+            screenX = offset.x,
+            screenY = offset.y,
             viewportWidth = screenWidth,
             viewportHeight = screenHeight,
             margin = margin
@@ -373,10 +541,18 @@ class ArenaManager(
     }
 
     internal fun updateBugSwarmAI(deltaTimeMs: Int) {
+        if (hitStopTimerMs > 0) return
+        val isTrivia = _sessionState.value == GameSessionState.TRIVIA_MODAL
         val shouldAttract = _hasPlayerFiredFirstBullet.value
         bugs.forEach { bug ->
-            if (shouldAttract && bug.bugType == BugType.NORMAL && isBugInView(bug)) {
-                bug.updateSwarmAI(player.posX, player.posY, deltaTimeMs, bugs)
+            val activeDecoy = decoys.firstOrNull { distance(it.posX, it.posY, bug.posX, bug.posY) < it.tauntRadius }
+            val targetX = activeDecoy?.posX ?: player.posX
+            val targetY = activeDecoy?.posY ?: player.posY
+            if (isTrivia) {
+                // ALL bugs in the game attack when answering trivia
+                bug.updateSwarmAI(targetX, targetY, deltaTimeMs, bugs)
+            } else if ((shouldAttract || activeDecoy != null) && bug.bugType == BugType.NORMAL && isBugInView(bug)) {
+                bug.updateSwarmAI(targetX, targetY, deltaTimeMs, bugs)
             } else {
                 bug.hasSwarmTarget = false
             }
@@ -400,16 +576,17 @@ class ArenaManager(
         return kotlin.math.atan2(screenDy, screenDx)
     }
     val bugs = mutableListOf<BugHazardActor>()
-    private val gems = mutableListOf<GemVoxelActor>()
+    internal val gems = mutableListOf<GemVoxelActor>()
     val trees = mutableListOf<TreeVoxelActor>()
     val serverRacks = mutableListOf<ServerRackVoxelActor>()
     val dataRelayTowers = mutableListOf<DataRelayTowerActor>()
     val techBarricades = mutableListOf<TechBarricadeActor>()
     val crates = mutableListOf<CrateVoxelActor>()
-    private val triviaShards = mutableListOf<TriviaShardVoxelActor>()
+    internal val triviaShards = mutableListOf<TriviaShardVoxelActor>()
     val gunDrops = mutableListOf<GunDropVoxelActor>()
     val projectiles = mutableListOf<ProjectileVoxelActor>()
     private val turrets = mutableListOf<TurretVoxelActor>()
+    val decoys = mutableListOf<DecoyVoxelActor>()
     val explosiveBarrels = mutableListOf<ExplosiveBarrelVoxelActor>()
     val overclockConduits = mutableListOf<OverclockConduitVoxelActor>()
     val laserFences = mutableListOf<LaserFenceVoxelActor>()
@@ -426,11 +603,97 @@ class ArenaManager(
     val proceduralFloorTraces = mutableListOf<FloorTrace>()
     private val proceduralWalls = mutableListOf<VoxelCuboid>()
     val walkableCells = mutableSetOf<Pair<Int, Int>>()
-    val isCellWalkable = Array(37) { BooleanArray(37) }
+    var cachedWalkableList: List<Pair<Int, Int>> = emptyList()
+    val isCellWalkable = Array(61) { BooleanArray(61) }
     val cellHeights = mutableMapOf<Pair<Int, Int>, Float>()
     val ramps = mutableSetOf<Pair<Pair<Int, Int>, Pair<Int, Int>>>()
     private var cloudAnimTime: Float = 0f
     var arenaPulseTime: Float = 0f
+
+    val arenaChunks = Array(64) { idx ->
+        val cx = idx % 8
+        val cy = idx / 8
+        val minX = 100f + cx * 8 * 100f
+        val maxX = 100f + minOf((cx + 1) * 8, 61) * 100f
+        val minY = 100f + cy * 8 * 100f
+        val maxY = 100f + minOf((cy + 1) * 8, 61) * 100f
+        ArenaChunk(cx, cy, minX, maxX, minY, maxY)
+    }
+
+    private val cachedVisibleFloor = ArrayList<VoxelCuboid>(1024)
+    private val cachedVisibleDynamic = ArrayList<VoxelCuboid>(512)
+    private val cachedResultList = ArrayList<VoxelCuboid>(1536)
+
+    fun getChunk(worldX: Float, worldY: Float): ArenaChunk? {
+        val cx = ((worldX - 100f) / 800f).toInt().coerceIn(0, 7)
+        val cy = ((worldY - 100f) / 800f).toInt().coerceIn(0, 7)
+        return arenaChunks[cy * 8 + cx]
+    }
+
+    private fun addFloorTile(cuboid: VoxelCuboid) {
+        proceduralFloorTiles.add(cuboid)
+        getChunk(cuboid.x, cuboid.y)?.floorCuboids?.add(cuboid)
+    }
+
+    private fun addFloorTrace(trace: FloorTrace) {
+        proceduralFloorTraces.add(trace)
+        getChunk(trace.x, trace.y)?.floorCuboids?.add(trace.cachedCuboid)
+    }
+
+    fun bakeChunkStaticProps() {
+        for (chunk in arenaChunks) {
+            chunk.staticPropCuboids.clear()
+        }
+        for (tree in trees) {
+            getChunk(tree.posX, tree.posY)?.staticPropCuboids?.addAll(tree.emitVoxelCuboids())
+        }
+        for (rack in serverRacks) {
+            getChunk(rack.posX, rack.posY)?.staticPropCuboids?.addAll(rack.emitVoxelCuboids())
+        }
+        for (tower in dataRelayTowers) {
+            getChunk(tower.posX, tower.posY)?.staticPropCuboids?.addAll(tower.emitVoxelCuboids())
+        }
+        for (b in techBarricades) {
+            getChunk(b.posX, b.posY)?.staticPropCuboids?.addAll(b.emitVoxelCuboids())
+        }
+        for (conduit in overclockConduits) {
+            getChunk(conduit.posX, conduit.posY)?.staticPropCuboids?.addAll(conduit.emitVoxelCuboids())
+        }
+        for (fence in laserFences) {
+            getChunk((fence.x1 + fence.x2) * 0.5f, (fence.y1 + fence.y2) * 0.5f)?.staticPropCuboids?.addAll(fence.emitVoxelCuboids())
+        }
+        for (beacon in bountyBeacons) {
+            getChunk(beacon.posX, beacon.posY)?.staticPropCuboids?.addAll(beacon.emitVoxelCuboids())
+        }
+        for (w in proceduralWalls) {
+            getChunk(w.x, w.y)?.staticPropCuboids?.add(w)
+        }
+    }
+
+    fun isChunkInViewport(chunk: ArenaChunk): Boolean {
+        if (screenWidth <= 0f || screenHeight <= 0f) {
+            val dx = chunk.centerX - smoothCameraX
+            val dy = chunk.centerY - smoothCameraY
+            return (dx * dx + dy * dy) <= (1850f * 1850f)
+        }
+        val scX = screenWidth * 0.5f + shakeOffsetX
+        val scY = screenHeight * 0.55f + shakeOffsetY
+        val z = smoothZoom
+        val ang = currentCameraAngleRad
+
+        val p1 = pro.jayeshseth.bugrush.game.renderer.IsometricProjection.project(chunk.minWorldX, chunk.minWorldY, 0f, smoothCameraX, smoothCameraY, scX, scY, z, ang)
+        val p2 = pro.jayeshseth.bugrush.game.renderer.IsometricProjection.project(chunk.maxWorldX, chunk.minWorldY, 0f, smoothCameraX, smoothCameraY, scX, scY, z, ang)
+        val p3 = pro.jayeshseth.bugrush.game.renderer.IsometricProjection.project(chunk.minWorldX, chunk.maxWorldY, 0f, smoothCameraX, smoothCameraY, scX, scY, z, ang)
+        val p4 = pro.jayeshseth.bugrush.game.renderer.IsometricProjection.project(chunk.maxWorldX, chunk.maxWorldY, 0f, smoothCameraX, smoothCameraY, scX, scY, z, ang)
+
+        val minSx = minOf(p1.x, minOf(p2.x, minOf(p3.x, p4.x)))
+        val maxSx = maxOf(p1.x, maxOf(p2.x, maxOf(p3.x, p4.x)))
+        val minSy = minOf(p1.y, minOf(p2.y, minOf(p3.y, p4.y)))
+        val maxSy = maxOf(p1.y, maxOf(p2.y, maxOf(p3.y, p4.y)))
+
+        val margin = 140f
+        return !(maxSx < -margin || minSx > screenWidth + margin || maxSy < -margin || minSy > screenHeight + margin)
+    }
 
     // Floor Progression State
     val currentFloor = MutableStateFlow(1)
@@ -550,7 +813,7 @@ class ArenaManager(
         val gridMin = 100f
         val gx = ((px - gridMin + step * 0.5f) / step).toInt()
         val gy = ((py - gridMin + step * 0.5f) / step).toInt()
-        if (gx in 0..36 && gy in 0..36) {
+        if (gx in 0..60 && gy in 0..60) {
             return isCellWalkable[gx][gy]
         }
         return false
@@ -578,8 +841,8 @@ class ArenaManager(
     private var cameraAngleIndex: Int = 0
     var targetCameraAngleRad: Float = 0f
     var currentCameraAngleRad: Float = 0f
-    var smoothCameraX: Float = 1900f
-    var smoothCameraY: Float = 1900f
+    var smoothCameraX: Float = 3100f
+    var smoothCameraY: Float = 3100f
     var smoothZoom: Float = 0.52f * DEFAULT_ZOOM_MULTIPLIER
 
     // Manual & Dynamic Zoom Control (Z: Zoom In, O: Zoom Out, 0: Reset)
@@ -712,28 +975,11 @@ class ArenaManager(
         if (player.hasCoroutinesTurrets) {
             val turret = TurretVoxelActor(dashX, dashY)
             turrets.add(turret)
-            actorManager.add(turret)
+            runCatching { actorManager.add(turret) }
             addFloatingText(dashX, dashY, "TURRET DEPLOYED!", Color(0xFF76FF03))
         }
     }
 
-    fun cheatCycleWeapon() {
-        if (_sessionState.value != GameSessionState.PLAYING) return
-        val newWeapon = player.cycleWeapon()
-        _activeWeapon.value = newWeapon
-        _triviaFeedback.value = "🔫 CHEAT: Switched to ${newWeapon.displayName}"
-    }
-
-    private var cheatBuffIndex = 0
-
-    fun cheatCycleBuff() {
-        if (_sessionState.value != GameSessionState.PLAYING) return
-        val buffs = PowerUpType.values()
-        cheatBuffIndex = (cheatBuffIndex + 1) % buffs.size
-        val buff = buffs[cheatBuffIndex]
-        activatePowerUp(buff)
-        _triviaFeedback.value = "⚡ CHEAT: Activated ${buff.title} (15s)"
-    }
 
     private var lastNoAmmoFeedbackMs: Long = 0L
 
@@ -780,17 +1026,21 @@ class ArenaManager(
 
         // Procedural Audio SFX according to weapon
         when (player.activeWeapon) {
-            WeaponType.HEAVY_RAILGUN -> {
+            WeaponType.HEAVY_RAILGUN, WeaponType.QUANTUM_SINGULARITY_CANNON -> {
                 soundPlayer.playSfx(SoundEffect.RAILGUN_BLAST)
-                addScreenShake(4.5f)
+                addScreenShake(if (player.activeWeapon == WeaponType.QUANTUM_SINGULARITY_CANNON) 7f else 4.5f)
             }
-            WeaponType.PLASMA_FLAK_CANNON -> {
+            WeaponType.PLASMA_FLAK_CANNON, WeaponType.QUAD_HELIX_DISRUPTOR -> {
                 soundPlayer.playSfx(SoundEffect.FLAK_BURST)
                 addScreenShake(3.5f)
             }
             WeaponType.NOVA_360_BLASTER -> {
                 soundPlayer.playSfx(SoundEffect.FLAK_BURST)
                 addScreenShake(6f)
+            }
+            WeaponType.HYPER_PLASMA_GATLING -> {
+                soundPlayer.playSfx(SoundEffect.LASER_PEW)
+                addScreenShake(2f)
             }
             else -> {
                 soundPlayer.playSfx(SoundEffect.LASER_PEW)
@@ -876,30 +1126,35 @@ class ArenaManager(
 
     fun startStartupMode() {
         soundPlayer.stopBgm()
+        soundPlayer.stopAllAudio()
         soundPlayer.startTitleTheme()
         isBriefingPausedFromGame = false
-        isBriefingFromStartupFlow = true
+        isBriefingFromStartupFlow = false
         _isStartupLeaderboardVisible.value = false
         _startupMenuIndex.value = 0
         _sessionState.value = GameSessionState.STARTUP
+        _playerHandle.value = ""
         clearArena()
         spawnInitialEntities(isStartup = true)
     }
 
     fun startAttractMode() {
         soundPlayer.stopBgm()
+        soundPlayer.stopAllAudio()
         soundPlayer.startTitleTheme()
         isBriefingPausedFromGame = false
         isBriefingFromStartupFlow = false
         _isStartupLeaderboardVisible.value = false
         _startupMenuIndex.value = 0
         _sessionState.value = GameSessionState.ATTRACT
+        _playerHandle.value = ""
         clearArena()
         spawnInitialEntities(isStartup = true)
     }
 
     fun startNameEntry() {
         soundPlayer.stopTitleTheme()
+        _playerHandle.value = ""
         _sessionState.value = GameSessionState.NAME_ENTRY
     }
 
@@ -908,8 +1163,20 @@ class ArenaManager(
         _sessionState.value = GameSessionState.COUNTDOWN
     }
 
+    fun openStartupBriefing() {
+        soundPlayer.stopTitleTheme()
+        isBriefingPausedFromGame = false
+        isBriefingFromStartupFlow = true
+        _briefingSlideIndex.value = 0
+        setDirectMove(0f, 0f)
+        _sessionState.value = GameSessionState.BRIEFING
+    }
+
     fun startBriefing(isPausedFromPlaying: Boolean = false, isFromStartup: Boolean = false) {
         soundPlayer.stopTitleTheme()
+        if (isFromStartup) {
+            _playerHandle.value = ""
+        }
         isBriefingPausedFromGame = isPausedFromPlaying
         isBriefingFromStartupFlow = isFromStartup || (!isPausedFromPlaying && (_sessionState.value == GameSessionState.STARTUP || isBriefingFromStartupFlow))
         _briefingSlideIndex.value = 0
@@ -934,7 +1201,7 @@ class ArenaManager(
             soundPlayer.resumeBgm()
         } else if (isBriefingFromStartupFlow) {
             isBriefingFromStartupFlow = false
-            _sessionState.value = GameSessionState.NAME_ENTRY
+            startStartupMode()
         } else {
             startNewGame()
         }
@@ -943,7 +1210,9 @@ class ArenaManager(
     fun startNewGame() {
         isBriefingPausedFromGame = false
         _hasPlayerFiredFirstBullet.value = false
-        perlinNoise = PerlinNoise(seed = Random.nextLong())
+        val seed = computeWorldSeed(playerHandle.value, 1)
+        _activeWorldSeed.value = seed
+        perlinNoise = PerlinNoise(seed = seed)
         _remainingTimeSeconds.value = 120
         _score.value = 100
         _multiplier.value = 1
@@ -959,6 +1228,12 @@ class ArenaManager(
         _bossKernelPanic.value = false
         _currentTriviaQuestion.value = null
         _triviaFeedback.value = null
+        _triviaSelectedAnswerIndex.value = null
+        _triviaRevealedAnswerIndex.value = null
+        _triviaRevealCountdownMs.value = 0
+        _triviaPickupCooldownMs.value = 0
+        _ultimateMagnetRemainingMs.value = 0
+        KotlinQuestionBank.resetSessionQuestions()
         _killstreak.value = 0
         _killstreakBanner.value = null
         killstreakBannerTimerMs = 0
@@ -972,8 +1247,8 @@ class ArenaManager(
         cameraAngleIndex = 0
         targetCameraAngleRad = 0f
         currentCameraAngleRad = 0f
-        smoothCameraX = 1900f
-        smoothCameraY = 1900f
+        smoothCameraX = 3100f
+        smoothCameraY = 3100f
         _zoomMultiplier.value = DEFAULT_ZOOM_MULTIPLIER
         targetZoomMultiplier = DEFAULT_ZOOM_MULTIPLIER
         smoothZoom = 0.52f * DEFAULT_ZOOM_MULTIPLIER
@@ -1021,15 +1296,14 @@ class ArenaManager(
         floorAscensionSplashTimerMs.value = 3500
 
         val bonus = 2500 * _multiplier.value
-        _score.value += bonus
+        addScore(bonus)
         _multiplier.value = (_multiplier.value + 1).coerceAtMost(5)
         soundPlayer.playSfx(SoundEffect.UPGRADE_UNLOCKED)
         addScreenShake(14f)
         addFloatingText(player.posX, player.posY, "⚡ SYSTEM OVERCLOCK! +$bonus PTS", Color(0xFFFFD600))
-        _triviaFeedback.value = "⚡ SYSTEM OVERCLOCK! +$bonus PTS • SECTOR $nextFloor: ${theme.title}!"
 
         spawnGems(25)
-        spawnBugs(8)
+        spawnBugs(16)
 
         if (nextFloor >= 4 && !hasSpawnedBoss && _remainingTimeSeconds.value <= 60) {
             triggerBossEncounter()
@@ -1040,8 +1314,8 @@ class ArenaManager(
         if (hasSpawnedBoss) return
         if (!force && _remainingTimeSeconds.value > 60) return
         hasSpawnedBoss = true
-        val bossX = 1900f
-        val bossY = 350f
+        val bossX = 3100f
+        val bossY = 750f
         val newBoss = BossVoxelActor(bossX, bossY, posZ = 0f, maxHp = 35)
         boss = newBoss
         runCatching { actorManager.add(newBoss) }
@@ -1081,8 +1355,117 @@ class ArenaManager(
         startStartupMode()
     }
 
+    fun pollGamepadInput() {
+        val manager = gamepadInputManager ?: return
+        val primary = manager.gamepads.firstOrNull { it.isConnected } ?: return
+
+        val isDpadUp = primary.isPressed(GamepadButton.DPAD_UP) || primary.leftStickY < -0.45f
+        val isDpadDown = primary.isPressed(GamepadButton.DPAD_DOWN) || primary.leftStickY > 0.45f
+        val isDpadLeft = primary.isPressed(GamepadButton.DPAD_LEFT) || primary.leftStickX < -0.45f || primary.isPressed(GamepadButton.LEFT_SHOULDER)
+        val isDpadRight = primary.isPressed(GamepadButton.DPAD_RIGHT) || primary.leftStickX > 0.45f || primary.isPressed(GamepadButton.RIGHT_SHOULDER)
+        val isRt = primary.rightTrigger > 0.4f || primary.isPressed(GamepadButton.RIGHT_TRIGGER)
+        val isSouth = primary.isPressed(GamepadButton.SOUTH)
+        val isMenu = primary.isPressed(GamepadButton.START)
+        val isBack = primary.isPressed(GamepadButton.EAST) || primary.isPressed(GamepadButton.SELECT)
+        val isCodex = primary.isPressed(GamepadButton.WEST)
+        val isRanks = primary.isPressed(GamepadButton.NORTH)
+
+        when (_sessionState.value) {
+            GameSessionState.STARTUP -> {
+                if (!_isStartupLeaderboardVisible.value) {
+                    if (isDpadUp && !wasDpadUpPressed) {
+                        moveStartupMenuUp()
+                        soundPlayer.playSfx(SoundEffect.LASER_PEW)
+                    }
+                    if (isDpadDown && !wasDpadDownPressed) {
+                        moveStartupMenuDown()
+                        soundPlayer.playSfx(SoundEffect.LASER_PEW)
+                    }
+                }
+                if (actionCooldownMs <= 0 && ((isRt && !wasRtPressed) || (isSouth && !wasSouthPressed) || (isMenu && !wasMenuPressed))) {
+                    actionCooldownMs = 220
+                    confirmStartupMenuSelection()
+                }
+                if (actionCooldownMs <= 0 && isBack && !wasBackPressed) {
+                    if (_isStartupLeaderboardVisible.value) {
+                        actionCooldownMs = 220
+                        closeStartupLeaderboard()
+                        soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+                    }
+                }
+                if (actionCooldownMs <= 0 && isCodex && !wasCodexPressed) {
+                    actionCooldownMs = 220
+                    openStartupBriefing()
+                    soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+                }
+                if (actionCooldownMs <= 0 && isRanks && !wasRanksTogglePressed) {
+                    actionCooldownMs = 220
+                    toggleStartupLeaderboard()
+                    soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+                }
+            }
+            GameSessionState.BRIEFING -> {
+                if (isDpadRight && !wasSlideRightPressed) {
+                    nextBriefingSlide()
+                    soundPlayer.playSfx(SoundEffect.LASER_PEW)
+                }
+                if (isDpadLeft && !wasSlideLeftPressed) {
+                    prevBriefingSlide()
+                    soundPlayer.playSfx(SoundEffect.LASER_PEW)
+                }
+                if (actionCooldownMs <= 0 && ((isRt && !wasRtPressed) || (isSouth && !wasSouthPressed) || (isMenu && !wasMenuPressed) || (isBack && !wasBackPressed))) {
+                    actionCooldownMs = 220
+                    soundPlayer.playSfx(SoundEffect.TRIVIA_CORRECT)
+                    dismissBriefing()
+                }
+            }
+            GameSessionState.PLAYING -> {
+                if (actionCooldownMs <= 0 && isMenu && !wasMenuPressed) {
+                    actionCooldownMs = 250
+                    pauseGame()
+                }
+            }
+            GameSessionState.PAUSED -> {
+                if (actionCooldownMs <= 0 && ((isMenu && !wasMenuPressed) || (isRt && !wasRtPressed) || (isSouth && !wasSouthPressed))) {
+                    actionCooldownMs = 250
+                    resumeGame()
+                } else if (actionCooldownMs <= 0 && isBack && !wasBackPressed) {
+                    actionCooldownMs = 250
+                    quitToStartup()
+                }
+            }
+            GameSessionState.ROUND_OVER -> {
+                if (roundOverInputCooldownMs <= 0) {
+                    if (actionCooldownMs <= 0 && ((isSouth && !wasSouthPressed) || (isRt && !wasRtPressed))) {
+                        actionCooldownMs = 250
+                        openStartupLeaderboard()
+                    } else if (actionCooldownMs <= 0 && ((isBack && !wasBackPressed) || (isMenu && !wasMenuPressed))) {
+                        actionCooldownMs = 250
+                        quitToStartup()
+                    }
+                }
+            }
+            else -> {}
+        }
+
+        wasDpadUpPressed = isDpadUp
+        wasDpadDownPressed = isDpadDown
+        wasSlideLeftPressed = isDpadLeft
+        wasSlideRightPressed = isDpadRight
+        wasRtPressed = isRt
+        wasSouthPressed = isSouth
+        wasMenuPressed = isMenu
+        wasBackPressed = isBack
+        wasCodexPressed = isCodex
+        wasRanksTogglePressed = isRanks
+    }
+
     public override fun onUpdate(deltaTimeInMilliseconds: Int) {
         arenaPulseTime += deltaTimeInMilliseconds * 0.001f
+        if (actionCooldownMs > 0) {
+            actionCooldownMs -= deltaTimeInMilliseconds
+        }
+        pollGamepadInput()
         when (_sessionState.value) {
             GameSessionState.STARTUP -> {}
             GameSessionState.NAME_ENTRY -> {}
@@ -1094,13 +1477,17 @@ class ArenaManager(
                 updatePlayingSession(deltaTimeInMilliseconds)
             }
             GameSessionState.PAUSED -> {}
-            GameSessionState.ROUND_OVER -> {}
+            GameSessionState.ROUND_OVER -> {
+                if (roundOverInputCooldownMs > 0) {
+                    roundOverInputCooldownMs = (roundOverInputCooldownMs - deltaTimeInMilliseconds).coerceAtLeast(0)
+                }
+            }
         }
     }
 
     fun update(deltaTimeInMilliseconds: Int) = onUpdate(deltaTimeInMilliseconds)
 
-    private fun updatePlayingSession(deltaTimeMs: Int) {
+    internal fun updatePlayingSession(deltaTimeMs: Int) {
         // Dynamic Camera Angle Interpolation
         val angleDiff = targetCameraAngleRad - currentCameraAngleRad
         if (kotlin.math.abs(angleDiff) > 0.001f) {
@@ -1117,6 +1504,33 @@ class ArenaManager(
             targetCameraAngleRad += twoPi
         }
         player.cameraAngleRad = currentCameraAngleRad
+
+        // Hit-Stop Micro-Freeze (45ms pause on killing blows/railgun hits; pauses actor updates while keeping rendering smooth)
+        if (hitStopTimerMs > 0) {
+            hitStopTimerMs = (hitStopTimerMs - deltaTimeMs).coerceAtLeast(0)
+            shakeIntensity = (shakeIntensity - deltaTimeMs * 0.08f).coerceAtLeast(0f)
+        }
+
+        // Dynamic Crisis Event Scheduling (~every 50s)
+        if (_activeCrisisEvent.value == null) {
+            crisisSchedulerTimerMs -= deltaTimeMs
+            if (crisisSchedulerTimerMs <= 0) {
+                crisisSchedulerTimerMs = 50000
+                val nextEvent = if (Random.nextBoolean()) CrisisEvent.MEMORY_LEAK_SURGE else CrisisEvent.GRID_OVERCHARGE
+                triggerCrisisEvent(nextEvent)
+            }
+        } else {
+            crisisAccumulatorMs += deltaTimeMs
+            while (crisisAccumulatorMs >= 1000) {
+                crisisAccumulatorMs -= 1000
+                val remaining = (_activeCrisisTimerSeconds.value - 1).coerceAtLeast(0)
+                _activeCrisisTimerSeconds.value = remaining
+                if (remaining <= 0) {
+                    _activeCrisisEvent.value = null
+                    addFloatingText(player.posX, player.posY, "CRISIS RESOLVED!", Color(0xFF00E5FF))
+                }
+            }
+        }
 
         // Check player proximity to elevator extraction pad (backward compatibility)
         elevatorPad?.checkPlayerProximity(player.posX, player.posY)
@@ -1151,7 +1565,7 @@ class ArenaManager(
                     bountyBeacons.filter { it.isActive }.forEach { beacon ->
                         if (beacon.recordKill()) {
                             val bountyPts = 5000 * _multiplier.value
-                            _score.value += bountyPts
+                            addScore(bountyPts)
                             _multiplier.value = (_multiplier.value + 1).coerceAtMost(5)
                             soundPlayer.playSfx(SoundEffect.UPGRADE_UNLOCKED)
                             addScreenShake(15f)
@@ -1160,7 +1574,7 @@ class ArenaManager(
                         }
                     }
 
-                    _score.value += 150 * _multiplier.value
+                    addScore(150 * _multiplier.value)
                     _streakGems.value += 1
                     soundPlayer.playSfx(SoundEffect.BUG_POP)
                     addScreenShake(4f)
@@ -1288,15 +1702,63 @@ class ArenaManager(
             }
         }
 
+        // Trivia Pickup Cooldown countdown (10s post-answer)
+        if (_triviaPickupCooldownMs.value > 0) {
+            _triviaPickupCooldownMs.value = (_triviaPickupCooldownMs.value - deltaTimeMs).coerceAtLeast(0)
+        }
+
+        // Ultimate Magnet Timer countdown (3s post-ultimate)
+        if (_ultimateMagnetRemainingMs.value > 0) {
+            _ultimateMagnetRemainingMs.value = (_ultimateMagnetRemainingMs.value - deltaTimeMs).coerceAtLeast(0)
+        }
+
         // Trivia Lockout countdown in real-time
         if (_sessionState.value == GameSessionState.TRIVIA_MODAL && _triviaLockoutRemainingMs.value > 0) {
             _triviaLockoutRemainingMs.value = (_triviaLockoutRemainingMs.value - deltaTimeMs).coerceAtLeast(0)
         }
 
+        // Trivia Answer Reveal & Auto-Dismissal countdown
+        if (_sessionState.value == GameSessionState.TRIVIA_MODAL && _triviaRevealCountdownMs.value > 0) {
+            val remainingMs = (_triviaRevealCountdownMs.value - deltaTimeMs).coerceAtLeast(0)
+            _triviaRevealCountdownMs.value = remainingMs
+            if (remainingMs == 0) {
+                val question = _currentTriviaQuestion.value
+                val selected = _triviaSelectedAnswerIndex.value
+                val isCorrect = question != null && selected == question.correctIndex
+                if (isCorrect) {
+                    val available = VersionPerk.values().filterNot { _unlockedPerks.value.contains(it) }
+                    if (available.isNotEmpty()) {
+                        val perksToShow = available.shuffled().take(3)
+                        _perkSelectionOptions.value = perksToShow
+                        _triviaSelectedAnswerIndex.value = null
+                        _triviaRevealedAnswerIndex.value = null
+                        // Stay in TRIVIA_MODAL to show perk selection
+                    } else {
+                        // All perks unlocked: bonus score
+                        addScore(1000, allowDuringTrivia = true)
+                        _triviaFeedback.value = "ALL VERSION UPGRADES MASTERED! +1000 BONUS PTS!"
+                        player.isMovementLocked = false
+                        _sessionState.value = GameSessionState.PLAYING
+                        _currentTriviaQuestion.value = null
+                        _perkSelectionOptions.value = null
+                        _triviaSelectedAnswerIndex.value = null
+                        _triviaRevealedAnswerIndex.value = null
+                    }
+                } else {
+                    player.isMovementLocked = false
+                    _sessionState.value = GameSessionState.PLAYING
+                    _currentTriviaQuestion.value = null
+                    _perkSelectionOptions.value = null
+                    _triviaSelectedAnswerIndex.value = null
+                    _triviaRevealedAnswerIndex.value = null
+                }
+            }
+        }
+
         // 2. Screen Shake Decay & Cloud Animation
         cloudAnimTime += deltaTimeMs * 0.0004f
         if (shakeIntensity > 0f) {
-            shakeIntensity = (shakeIntensity - deltaTimeMs * 0.028f).coerceAtLeast(0f)
+            shakeIntensity = (shakeIntensity - deltaTimeMs * 0.08f).coerceAtLeast(0f)
         }
 
         // 3. Killstreak Banner Decay
@@ -1307,40 +1769,42 @@ class ArenaManager(
             }
         }
 
-        // 4. Update Floating Combat Texts & Debris Particles
+        // 4. Update Floating Combat Texts & Debris Particles (zero-allocation in-place iteration)
         synchronized(floatingTexts) {
-            val deadTexts = mutableListOf<FloatingCombatText>()
-            for (ft in floatingTexts) {
+            var i = 0
+            while (i < floatingTexts.size) {
+                val ft = floatingTexts[i]
                 ft.lifeMs -= deltaTimeMs
                 if (ft.lifeMs <= 0) {
-                    deadTexts.add(ft)
+                    floatingTexts.removeAt(i)
                 } else {
                     ft.worldZ += 0.038f * deltaTimeMs
+                    i++
                 }
             }
-            floatingTexts.removeAll(deadTexts)
         }
 
         synchronized(debrisParticles) {
-            val deadParticles = mutableListOf<DebrisParticle>()
-            for (p in debrisParticles) {
+            var i = 0
+            while (i < debrisParticles.size) {
+                val p = debrisParticles[i]
                 p.lifeMs -= deltaTimeMs
                 if (p.lifeMs <= 0) {
-                    deadParticles.add(p)
-                    continue
-                }
-                p.x += p.vx * deltaTimeMs
-                p.y += p.vy * deltaTimeMs
-                p.z += p.vz * deltaTimeMs
-                p.vz -= 0.0009f * deltaTimeMs // Gravity
-                if (p.z < 0f) {
-                    p.z = 0f
-                    p.vz = -p.vz * 0.45f // Bounce
-                    p.vx *= 0.72f
-                    p.vy *= 0.72f
+                    debrisParticles.removeAt(i)
+                } else {
+                    p.x += p.vx * deltaTimeMs
+                    p.y += p.vy * deltaTimeMs
+                    p.z += p.vz * deltaTimeMs
+                    p.vz -= 0.0009f * deltaTimeMs // Gravity
+                    if (p.z < 0f) {
+                        p.z = 0f
+                        p.vz = -p.vz * 0.45f // Bounce
+                        p.vx *= 0.72f
+                        p.vy *= 0.72f
+                    }
+                    i++
                 }
             }
-            debrisParticles.removeAll(deadParticles)
         }
 
         // 5. Dash Cooldown Gauge & Reactive Shader drivers
@@ -1380,11 +1844,13 @@ class ArenaManager(
                 soundPlayer.playSfx(SoundEffect.LASER_PEW)
             }
 
-            // Suction gems towards drone
-            gems.forEach { gem ->
-                val dist = distance(d.posX, d.posY, gem.posX, gem.posY)
-                if (dist < d.suctionRadius) {
-                    gem.pullTowards(player.posX, player.posY, 0.65f * deltaTimeMs)
+            // Suction gems towards drone (suspended while answering trivia)
+            if (_sessionState.value != GameSessionState.TRIVIA_MODAL) {
+                gems.forEach { gem ->
+                    val dist = distance(d.posX, d.posY, gem.posX, gem.posY)
+                    if (dist < d.suctionRadius) {
+                        gem.pullTowards(player.posX, player.posY, 0.65f * deltaTimeMs)
+                    }
                 }
             }
         }
@@ -1407,6 +1873,24 @@ class ArenaManager(
             runCatching { actorManager.remove(expiredTurrets) }
         }
 
+        // 9b. Holo-Decoys Update
+        val expiredDecoys = mutableListOf<DecoyVoxelActor>()
+        decoys.forEach { d ->
+            val decoyShots = d.updateAndCombat(deltaTimeMs, bugs.filter { it.hp > 0 })
+            if (decoyShots.isNotEmpty()) {
+                projectiles.addAll(decoyShots)
+                runCatching { actorManager.add(decoyShots) }
+                soundPlayer.playSfx(SoundEffect.LASER_PEW)
+            }
+            if (d.isExpired) {
+                expiredDecoys.add(d)
+            }
+        }
+        if (expiredDecoys.isNotEmpty()) {
+            decoys.removeAll(expiredDecoys)
+            runCatching { actorManager.remove(expiredDecoys) }
+        }
+
         // 10. Boss Wave Trigger at remainingTime <= 60s
         if (!hasSpawnedBoss && _remainingTimeSeconds.value <= 60) {
             triggerBossEncounter()
@@ -1415,13 +1899,13 @@ class ArenaManager(
         // 11. Update Boss AI & Phase 2 Kernel Panic Mode
         if (bossTelegraphMs > 0) {
             bossTelegraphMs -= deltaTimeMs
-        } else {
+        } else if (hitStopTimerMs <= 0) {
             boss?.let { b ->
                 if (!b.isDefeated) {
                     val bossProjectiles = b.updateTowards(player.posX, player.posY, deltaTimeMs)
                     if (bossProjectiles.isNotEmpty()) {
                         projectiles.addAll(bossProjectiles)
-                        actorManager.add(bossProjectiles)
+                        runCatching { actorManager.add(bossProjectiles) }
                     }
 
                     // Phase 2 Minion Swarm Trigger
@@ -1462,72 +1946,112 @@ class ArenaManager(
         }
 
         // 12. Environmental Collisions (Server Racks, Trees, Crates, Relay Towers, Barricades)
+        val minBugDist = 70f
         serverRacks.forEach { rack ->
             player.pushOutOf(rack.posX, rack.posY, player.collisionRadius + rack.collisionRadius)
-            bugs.forEach { bug -> bug.pushOutOf(rack.posX, rack.posY, bug.collisionRadius + rack.collisionRadius) }
+            for (i in bugs.indices) {
+                val bug = bugs[i]
+                if (kotlin.math.abs(bug.posX - rack.posX) < minBugDist && kotlin.math.abs(bug.posY - rack.posY) < minBugDist) {
+                    bug.pushOutOf(rack.posX, rack.posY, bug.collisionRadius + rack.collisionRadius)
+                }
+            }
         }
 
         trees.forEach { tree ->
             player.pushOutOf(tree.posX, tree.posY, player.collisionRadius + tree.collisionRadius)
-            bugs.forEach { bug -> bug.pushOutOf(tree.posX, tree.posY, bug.collisionRadius + tree.collisionRadius) }
+            for (i in bugs.indices) {
+                val bug = bugs[i]
+                if (kotlin.math.abs(bug.posX - tree.posX) < minBugDist && kotlin.math.abs(bug.posY - tree.posY) < minBugDist) {
+                    bug.pushOutOf(tree.posX, tree.posY, bug.collisionRadius + tree.collisionRadius)
+                }
+            }
         }
 
         crates.forEach { crate ->
             if (!crate.isDestroyed) {
                 player.pushOutOf(crate.posX, crate.posY, player.collisionRadius + crate.collisionRadius)
-                bugs.forEach { bug -> bug.pushOutOf(crate.posX, crate.posY, bug.collisionRadius + crate.collisionRadius) }
+                for (i in bugs.indices) {
+                    val bug = bugs[i]
+                    if (kotlin.math.abs(bug.posX - crate.posX) < minBugDist && kotlin.math.abs(bug.posY - crate.posY) < minBugDist) {
+                        bug.pushOutOf(crate.posX, crate.posY, bug.collisionRadius + crate.collisionRadius)
+                    }
+                }
             }
         }
 
         dataRelayTowers.forEach { tower ->
             player.pushOutOf(tower.posX, tower.posY, player.collisionRadius + tower.collisionRadius)
-            bugs.forEach { bug -> bug.pushOutOf(tower.posX, tower.posY, bug.collisionRadius + tower.collisionRadius) }
+            for (i in bugs.indices) {
+                val bug = bugs[i]
+                if (kotlin.math.abs(bug.posX - tower.posX) < minBugDist && kotlin.math.abs(bug.posY - tower.posY) < minBugDist) {
+                    bug.pushOutOf(tower.posX, tower.posY, bug.collisionRadius + tower.collisionRadius)
+                }
+            }
         }
 
         techBarricades.forEach { barricade ->
             player.pushOutOf(barricade.posX, barricade.posY, player.collisionRadius + barricade.collisionRadius)
-            bugs.forEach { bug -> bug.pushOutOf(barricade.posX, barricade.posY, bug.collisionRadius + barricade.collisionRadius) }
+            for (i in bugs.indices) {
+                val bug = bugs[i]
+                if (kotlin.math.abs(bug.posX - barricade.posX) < minBugDist && kotlin.math.abs(bug.posY - barricade.posY) < minBugDist) {
+                    bug.pushOutOf(barricade.posX, barricade.posY, bug.collisionRadius + barricade.collisionRadius)
+                }
+            }
         }
 
         explosiveBarrels.forEach { barrel ->
             if (!barrel.isDestroyed) {
                 player.pushOutOf(barrel.posX, barrel.posY, player.collisionRadius + barrel.collisionRadius)
-                bugs.forEach { bug -> bug.pushOutOf(barrel.posX, barrel.posY, bug.collisionRadius + barrel.collisionRadius) }
+                for (i in bugs.indices) {
+                    val bug = bugs[i]
+                    if (kotlin.math.abs(bug.posX - barrel.posX) < minBugDist && kotlin.math.abs(bug.posY - barrel.posY) < minBugDist) {
+                        bug.pushOutOf(barrel.posX, barrel.posY, bug.collisionRadius + barrel.collisionRadius)
+                    }
+                }
             }
         }
 
         bountyBeacons.forEach { beacon ->
             player.pushOutOf(beacon.posX, beacon.posY, player.collisionRadius + beacon.collisionRadius)
-            bugs.forEach { bug -> bug.pushOutOf(beacon.posX, beacon.posY, bug.collisionRadius + beacon.collisionRadius) }
+            for (i in bugs.indices) {
+                val bug = bugs[i]
+                if (kotlin.math.abs(bug.posX - beacon.posX) < minBugDist && kotlin.math.abs(bug.posY - beacon.posY) < minBugDist) {
+                    bug.pushOutOf(beacon.posX, beacon.posY, bug.collisionRadius + beacon.collisionRadius)
+                }
+            }
         }
 
         // 13. Bug Swarm AI Update: Only red bugs (BugType.NORMAL) and only bugs currently in view steer toward player
         updateBugSwarmAI(deltaTimeMs)
 
-        // 14. Progressive Wave Escalation & High-Density Bug Spawning
+        // 14. Progressive Wave Escalation & High-Density Bug Spawning (Scaled for 61x61 Arena)
         bugRespawnTimerMs += deltaTimeMs
         val isLateWave = _remainingTimeSeconds.value <= 60
-        val maxBugs = if (isLateWave) 55 else 42
-        val respawnInterval = if (isLateWave) 900 else 1500
+        val maxBugs = if (isLateWave) 180 else 130
+        val respawnInterval = if (isLateWave) 380 else 600
 
         if (bugRespawnTimerMs >= respawnInterval && bugs.size < maxBugs) {
             bugRespawnTimerMs = 0
-            val spawnType = selectProgressiveBugType()
-            spawnSingleBug(type = spawnType)
-            spawnSingleBug(type = selectProgressiveBugType())
-            // Swarmers spawn in packs of 3
-            if (spawnType == BugType.SWARMER) {
-                spawnSingleBug(type = BugType.SWARMER)
+            val spawnBatch = if (isLateWave) 5 else 4
+            for (i in 0 until spawnBatch) {
+                val spawnType = selectProgressiveBugType()
+                spawnSingleBug(type = spawnType)
+                if (spawnType == BugType.SWARMER) {
+                    repeat(5) { spawnSingleBug(type = BugType.SWARMER) }
+                } else if (spawnType == BugType.NORMAL) {
+                    repeat(2) { spawnSingleBug(type = BugType.NORMAL) }
+                }
             }
         }
 
-        // 14. Gem Respawns & Magnet
+        // 14. Gem Respawns & Magnet (Scaled ammo/scoring opportunities)
         gemRespawnTimerMs += deltaTimeMs
-        if (gemRespawnTimerMs >= 3200 && gems.size < 40) {
+        if (gemRespawnTimerMs >= 2200 && gems.size < 80) {
             gemRespawnTimerMs = 0
-            spawnGems(6)
+            spawnGems(10)
         }
-        val isMagnetActive = _activePowerUp.value == PowerUpType.SPEED_MAGNET
+        val isAnsweringTrivia = _sessionState.value == GameSessionState.TRIVIA_MODAL || _currentTriviaQuestion.value != null
+        val isMagnetActive = (_activePowerUp.value == PowerUpType.SPEED_MAGNET || _ultimateMagnetRemainingMs.value > 0) && !isAnsweringTrivia
         if (isMagnetActive) {
             val magnetRadius = 380f
             gems.forEach { gem ->
@@ -1536,53 +2060,69 @@ class ArenaManager(
                     gem.pullTowards(player.posX, player.posY, 0.55f * deltaTimeMs)
                 }
             }
-        }
-
-        // 15. Gem Pickups
-        val pickupRadius = 38f
-        val collectedGems = mutableListOf<GemVoxelActor>()
-        gems.forEach { gem ->
-            if (distance(player.posX, player.posY, gem.posX, gem.posY) < pickupRadius) {
-                collectedGems.add(gem)
-                onGemCollected(gem)
+            triviaShards.forEach { shard ->
+                val dist = distance(player.posX, player.posY, shard.posX, shard.posY)
+                if (dist < magnetRadius) {
+                    shard.pullTowards(player.posX, player.posY, 0.55f * deltaTimeMs)
+                }
             }
         }
-        if (collectedGems.isNotEmpty()) {
-            gems.removeAll(collectedGems)
-            runCatching { actorManager.remove(collectedGems) }
-        }
 
-        // 16. Trivia Shard Pickups (Triggers Question Modal!)
-        val collectedShards = mutableListOf<TriviaShardVoxelActor>()
-        triviaShards.forEach { shard ->
-            if (!shard.isCollected && distance(player.posX, player.posY, shard.posX, shard.posY) < 38f) {
-                shard.isCollected = true
-                collectedShards.add(shard)
-                triggerShardTrivia(shard.tier)
+        // 15. Gem Pickups (suspended while answering trivia)
+        if (!isAnsweringTrivia) {
+            val pickupRadius = 38f
+            val collectedGems = mutableListOf<GemVoxelActor>()
+            gems.forEach { gem ->
+                if (distance(player.posX, player.posY, gem.posX, gem.posY) < pickupRadius) {
+                    collectedGems.add(gem)
+                    onGemCollected(gem)
+                }
+            }
+            if (collectedGems.isNotEmpty()) {
+                gems.removeAll(collectedGems)
+                runCatching { actorManager.remove(collectedGems) }
             }
         }
-        if (collectedShards.isNotEmpty()) {
-            triviaShards.removeAll(collectedShards)
-            runCatching { actorManager.remove(collectedShards) }
+
+        // 16. Trivia Shard Pickups (Triggers Question Modal, locked out while answering or during 10s cooldown!)
+        if (!isAnsweringTrivia && _triviaPickupCooldownMs.value <= 0) {
+            val collectedShards = mutableListOf<TriviaShardVoxelActor>()
+            for (shard in triviaShards) {
+                if (!shard.isCollected && distance(player.posX, player.posY, shard.posX, shard.posY) < 38f) {
+                    shard.isCollected = true
+                    collectedShards.add(shard)
+                    triggerShardTrivia(shard.tier)
+                    break // Prevent picking multiple questions in the same frame
+                }
+            }
+            if (collectedShards.isNotEmpty()) {
+                triviaShards.removeAll(collectedShards)
+                runCatching { actorManager.remove(collectedShards) }
+            }
         }
 
         // 16b. Gun Drop Pickups (Immediately equips weapon archetype!)
-        val collectedDrops = mutableListOf<GunDropVoxelActor>()
-        gunDrops.forEach { drop ->
-            if (!drop.isCollected && distance(player.posX, player.posY, drop.posX, drop.posY) < (player.collisionRadius + drop.collisionRadius)) {
-                drop.isCollected = true
-                collectedDrops.add(drop)
-                player.activeWeapon = drop.weaponType
-                _activeWeapon.value = drop.weaponType
-                soundPlayer.playSfx(SoundEffect.UPGRADE_UNLOCKED)
-                addScreenShake(3.5f)
-                addFloatingText(drop.posX, drop.posY, "+ ${drop.weaponType.displayName.uppercase()} EQUIPPED!", Color(0xFF00E5FF), durationMs = 1500)
-                _triviaFeedback.value = "🔫 WEAPON EQUIPPED: ${drop.weaponType.displayName}!"
+        if (!isAnsweringTrivia) {
+            val collectedDrops = mutableListOf<GunDropVoxelActor>()
+            gunDrops.forEach { drop ->
+                if (!drop.isCollected && distance(player.posX, player.posY, drop.posX, drop.posY) < (player.collisionRadius + drop.collisionRadius)) {
+                    drop.isCollected = true
+                    collectedDrops.add(drop)
+                    player.activeWeapon = drop.weaponType
+                    _activeWeapon.value = drop.weaponType
+                    if (_isWeaponEvolved.value) {
+                        evolveActiveWeapon()
+                    }
+                    soundPlayer.playSfx(SoundEffect.UPGRADE_UNLOCKED)
+                    addScreenShake(3.5f)
+                    addFloatingText(drop.posX, drop.posY, "+ ${drop.weaponType.displayName.uppercase()} EQUIPPED!", Color(0xFF00E5FF), durationMs = 1500)
+                    _triviaFeedback.value = "🔫 WEAPON EQUIPPED: ${drop.weaponType.displayName}!"
+                }
             }
-        }
-        if (collectedDrops.isNotEmpty()) {
-            gunDrops.removeAll(collectedDrops)
-            runCatching { actorManager.remove(collectedDrops) }
+            if (collectedDrops.isNotEmpty()) {
+                gunDrops.removeAll(collectedDrops)
+                runCatching { actorManager.remove(collectedDrops) }
+            }
         }
 
         // 17. Bug vs Player Collisions
@@ -1742,9 +2282,10 @@ class ArenaManager(
 
                         val dist = distance(bullet.originX, bullet.originY, bug.posX, bug.posY)
                         val calcDmg = calculateRangeDamage(bullet.damage, dist, bullet.damage >= 2)
+                        val appliedDamage = if (bullet.damage == 1) 1 else calcDmg.damage
 
                         val damageResult = bug.takeDamage(
-                            amount = calcDmg.damage,
+                            amount = appliedDamage,
                             bulletDirX = bullet.dirX,
                             bulletDirY = bullet.dirY,
                             isHeavyRailgun = bullet.damage >= 2
@@ -1761,11 +2302,13 @@ class ArenaManager(
                                 bugsToKill.add(bug)
                                 _bugsSquashedTotal.value += 1
                                 bugsSquashedThisFloor.value += 1
+                                chargeUltimate(0.02f)
+                                triggerHitStop(45)
 
                                 bountyBeacons.filter { it.isActive }.forEach { beacon ->
                                     if (beacon.recordKill()) {
                                         val bountyPts = 5000 * _multiplier.value
-                                        _score.value += bountyPts
+                                        addScore(bountyPts)
                                         _multiplier.value = (_multiplier.value + 1).coerceAtMost(5)
                                         soundPlayer.playSfx(SoundEffect.UPGRADE_UNLOCKED)
                                         addScreenShake(15f)
@@ -1784,7 +2327,7 @@ class ArenaManager(
                                     BugType.SWARMER -> 100
                                     BugType.NORMAL -> 150
                                 }
-                                _score.value += points * _multiplier.value
+                                addScore(points * _multiplier.value)
                                 _streakGems.value += 1
 
                                 soundPlayer.playSfx(SoundEffect.BUG_POP)
@@ -1800,8 +2343,8 @@ class ArenaManager(
                                 }
                                 spawnDebris(bug.posX, bug.posY, 12f, bugColor, count = 12, speed = 0.28f)
                                 addFloatingText(bug.posX, bug.posY, "+${points * _multiplier.value} PTS", Color(0xFF00E676))
-                                if (calcDmg.isBoosted) {
-                                    val boostText = if (calcDmg.damage >= 3) "-${calcDmg.damage} CRIT BOOST!" else "-${calcDmg.damage} HP BOOST!"
+                                if (calcDmg.isBoosted && bullet.damage >= 2) {
+                                    val boostText = if (appliedDamage >= 3) "-$appliedDamage CRIT BOOST!" else "-$appliedDamage HP BOOST!"
                                     addFloatingText(bug.posX, bug.posY - 15f, boostText, Color(0xFFFFD600))
                                 }
 
@@ -1841,12 +2384,15 @@ class ArenaManager(
                             DamageResult.HIT -> {
                                 soundPlayer.playSfx(SoundEffect.PLAYER_HIT)
                                 addScreenShake(if (calcDmg.isBoosted) 2.5f else 1.5f)
+                                if (bullet.damage >= 2) {
+                                    triggerHitStop(45)
+                                }
                                 spawnDebris(bullet.posX, bullet.posY, 12f, Color.White, count = 4, size = 3f)
-                                if (calcDmg.isBoosted) {
-                                    val boostText = if (calcDmg.damage >= 3) "-${calcDmg.damage} CRIT BOOST!" else "-${calcDmg.damage} HP BOOST!"
+                                if (calcDmg.isBoosted && bullet.damage >= 2) {
+                                    val boostText = if (appliedDamage >= 3) "-$appliedDamage CRIT BOOST!" else "-$appliedDamage HP BOOST!"
                                     addFloatingText(bug.posX, bug.posY, boostText, Color(0xFFFFD600))
                                 } else {
-                                    addFloatingText(bug.posX, bug.posY, "-${calcDmg.damage} HP", Color(0xFFFFD54F))
+                                    addFloatingText(bug.posX, bug.posY, "-$appliedDamage HP", Color(0xFFFFD54F))
                                 }
                             }
                         }
@@ -1863,14 +2409,17 @@ class ArenaManager(
                         val calcDmg = calculateRangeDamage(bullet.damage, dist, bullet.damage >= 2)
                         val dead = b.takeDamage(calcDmg.damage)
                         _bossHp.value = Pair(b.hp.coerceAtLeast(0), b.maxHp)
-                        _score.value += 100 * _multiplier.value
+                        addScore(100 * _multiplier.value)
                         addScreenShake(if (calcDmg.isBoosted) 4f else 3f)
+                        if (dead || bullet.damage >= 2) {
+                            triggerHitStop(45)
+                        }
                         spawnDebris(bullet.posX, bullet.posY, 25f, Color(0xFFFF5252), count = 6, size = 4f)
                         val critText = if (calcDmg.isBoosted) "-${calcDmg.damage} CRIT BOOST!" else "-${calcDmg.damage} CRIT!"
                         addFloatingText(b.posX, b.posY, critText, Color(0xFFFFD600))
 
                         if (dead) {
-                            _score.value += 6000 * _multiplier.value
+                            addScore(6000 * _multiplier.value)
                             _bossHp.value = null
                             _bossKernelPanic.value = false
                             soundPlayer.playSfx(SoundEffect.TRIVIA_CORRECT)
@@ -1885,8 +2434,8 @@ class ArenaManager(
                             // Spawn victory gems ring
                             for (i in 0 until 14) {
                                 val angle = i * (6.28318f / 14f)
-                                val gx = (b.posX + cos(angle) * 130f).coerceIn(120f, 3680f)
-                                val gy = (b.posY + sin(angle) * 130f).coerceIn(120f, 3680f)
+                                val gx = (b.posX + cos(angle) * 130f).coerceIn(120f, 6080f)
+                                val gy = (b.posY + sin(angle) * 130f).coerceIn(120f, 6080f)
                                 val vicGem = GemVoxelActor(gx, gy, pointValue = 300)
                                 gems.add(vicGem)
                                 runCatching { actorManager.add(vicGem) }
@@ -1924,21 +2473,23 @@ class ArenaManager(
         return when {
             remaining > 90 -> {
                 // 0-30s: Normal bugs + Swarmers
-                if (Random.nextFloat() < 0.35f) BugType.SWARMER else BugType.NORMAL
+                if (Random.nextFloat() < 0.45f) BugType.SWARMER else BugType.NORMAL
             }
             remaining > 60 -> {
-                // 30-60s: Phantoms + Armored Deadlocks + Memory Leaks
+                // 30-60s: Phantoms + Armored Deadlocks + Memory Leaks + Swarmers
                 val roll = Random.nextFloat()
                 when {
-                    roll < 0.30f -> BugType.PHANTOM
-                    roll < 0.60f -> BugType.DEADLOCK
+                    roll < 0.35f -> BugType.SWARMER
+                    roll < 0.55f -> BugType.NORMAL
+                    roll < 0.70f -> BugType.DEADLOCK
                     roll < 0.85f -> BugType.MEMORY_LEAK
-                    else -> BugType.NORMAL
+                    else -> BugType.PHANTOM
                 }
             }
             else -> {
-                // 60s+: All variants
-                BugType.values().random()
+                // 60s+: High swarmer density alongside all variants
+                val roll = Random.nextFloat()
+                if (roll < 0.40f) BugType.SWARMER else BugType.values().random()
             }
         }
     }
@@ -1976,10 +2527,11 @@ class ArenaManager(
     }
 
     fun onGemCollected(gem: GemVoxelActor) {
+        if (_sessionState.value == GameSessionState.TRIVIA_MODAL) return
         soundPlayer.playSfx(SoundEffect.GEM_CHIME)
         val currentMult = _multiplier.value
         val pointAward = 50 * currentMult
-        _score.value += pointAward
+        addScore(pointAward)
         _gemsCollectedTotal.value += 1
 
         val currentStreak = _streakGems.value + 1
@@ -1992,19 +2544,24 @@ class ArenaManager(
 
         addFloatingText(gem.posX, gem.posY, "+$pointAward PTS", Color(0xFF00E5FF))
         spawnDebris(gem.posX, gem.posY, 8f, Color(0xFF00E5FF), count = 4, size = 3f)
+        chargeUltimate(0.015f)
     }
 
-    fun killBug(bug: BugHazardActor, isAoEOrLaser: Boolean = false) {
+    fun killBug(bug: BugHazardActor, isAoEOrLaser: Boolean = false, isUltimateKill: Boolean = false) {
         bug.hp = 0
         bugs.remove(bug)
         runCatching { actorManager.remove(bug) }
         _bugsSquashedTotal.value += 1
         bugsSquashedThisFloor.value += 1
+        if (!isUltimateKill) {
+            chargeUltimate(0.02f)
+        }
+        triggerHitStop(45)
 
         bountyBeacons.filter { it.isActive }.forEach { beacon ->
             if (beacon.recordKill()) {
                 val bountyPts = 5000 * _multiplier.value
-                _score.value += bountyPts
+                addScore(bountyPts)
                 _multiplier.value = (_multiplier.value + 1).coerceAtMost(5)
                 soundPlayer.playSfx(SoundEffect.UPGRADE_UNLOCKED)
                 addScreenShake(15f)
@@ -2014,7 +2571,7 @@ class ArenaManager(
         }
 
         val points = 25
-        _score.value += points * _multiplier.value
+        addScore(points * _multiplier.value)
         _streakGems.value += 1
 
         soundPlayer.playSfx(SoundEffect.BUG_POP)
@@ -2050,7 +2607,7 @@ class ArenaManager(
         triggerWorldShockwave(barrel.posX, barrel.posY, intensity = 0.9f)
         onTriggerCombatImpact?.invoke(0.85f)
 
-        _score.value += 150 * _multiplier.value
+        addScore(150 * _multiplier.value)
 
         // 1. AoE Damage to all bugs within 140f
         val affectedBugs = bugs.filter { it.hp > 0 && distance(it.posX, it.posY, barrel.posX, barrel.posY) <= barrel.explosionRadius }.toList()
@@ -2063,13 +2620,13 @@ class ArenaManager(
             if (!b.isDefeated && distance(b.posX, b.posY, barrel.posX, barrel.posY) <= barrel.explosionRadius + b.collisionRadius) {
                 val dead = b.takeDamage(10)
                 _bossHp.value = Pair(b.hp.coerceAtLeast(0), b.maxHp)
-                _score.value += 500 * _multiplier.value
+                addScore(500 * _multiplier.value)
                 soundPlayer.playSfx(SoundEffect.RAILGUN_BLAST)
                 addScreenShake(12f)
                 spawnDebris(barrel.posX, barrel.posY, 25f, Color(0xFFFF5252), count = 15, size = 6f)
                 addFloatingText(b.posX, b.posY, "-10 HP BARREL BLAST!", Color(0xFFFFD600))
                 if (dead) {
-                    _score.value += 6000 * _multiplier.value
+                    addScore(6000 * _multiplier.value)
                     _bossHp.value = null
                     _bossKernelPanic.value = false
                     soundPlayer.playSfx(SoundEffect.TRIVIA_CORRECT)
@@ -2083,8 +2640,8 @@ class ArenaManager(
                     boss = null
                     for (i in 0 until 14) {
                         val angle = i * (6.28318f / 14f)
-                        val gx = (b.posX + cos(angle) * 130f).coerceIn(120f, 3680f)
-                        val gy = (b.posY + sin(angle) * 130f).coerceIn(120f, 3680f)
+                        val gx = (b.posX + cos(angle) * 130f).coerceIn(120f, 6080f)
+                        val gy = (b.posY + sin(angle) * 130f).coerceIn(120f, 6080f)
                         val vicGem = GemVoxelActor(gx, gy, pointValue = 300)
                         gems.add(vicGem)
                         runCatching { actorManager.add(vicGem) }
@@ -2175,14 +2732,23 @@ class ArenaManager(
         return drop
     }
 
+    fun triggerTriviaModal(tierLevel: Int = 1) {
+        if (_sessionState.value == GameSessionState.TRIVIA_MODAL || _currentTriviaQuestion.value != null) return
+        triggerShardTrivia(tierLevel)
+    }
+
     private fun triggerShardTrivia(tierLevel: Int) {
+        if (_sessionState.value == GameSessionState.TRIVIA_MODAL || _currentTriviaQuestion.value != null) return
         val tier = when (tierLevel) {
             3 -> QuestionTier.TIER_3_HARD
             2 -> QuestionTier.TIER_2_MEDIUM
             else -> QuestionTier.TIER_1_EASY
         }
-        val question = KotlinQuestionBank.getRandomQuestion(tier)
+        val question = KotlinQuestionBank.getNextQuestion(tier)
         _currentTriviaQuestion.value = question
+        _triviaSelectedAnswerIndex.value = null
+        _triviaRevealedAnswerIndex.value = null
+        _triviaRevealCountdownMs.value = 0
         _sessionState.value = GameSessionState.TRIVIA_MODAL
         player.isMovementLocked = true
         player.setDirectMove(0f, 0f)
@@ -2190,14 +2756,19 @@ class ArenaManager(
     }
 
     fun submitTriviaAnswer(selectedIndex: Int) {
-        if (_triviaLockoutRemainingMs.value > 0) return
+        if (_triviaLockoutRemainingMs.value > 0 || _triviaRevealedAnswerIndex.value != null) return
         val question = _currentTriviaQuestion.value ?: return
+        if (selectedIndex !in question.options.indices) return
+        _triviaPickupCooldownMs.value = 10000
         _triviaAttemptedCount.value += 1
+        _triviaSelectedAnswerIndex.value = selectedIndex
+        _triviaRevealedAnswerIndex.value = question.correctIndex
+        _triviaRevealCountdownMs.value = 1300
 
         if (selectedIndex == question.correctIndex) {
             soundPlayer.playSfx(SoundEffect.TRIVIA_CORRECT)
             _triviaCorrectCount.value += 1
-            _score.value += question.tier.pointValue
+            addScore(question.tier.pointValue, allowDuringTrivia = true)
             _triviaFeedback.value = "CORRECT! +${question.tier.pointValue} PTS & ${question.powerUp.title} ACTIVATED!"
             activatePowerUp(question.powerUp)
 
@@ -2206,37 +2777,23 @@ class ArenaManager(
                 val dropAngle = Random.nextFloat() * 6.28318f
                 val dropDist = Random.nextFloat() * 35f + 25f
                 spawnRandomGunDrop(
-                    (player.posX + cos(dropAngle) * dropDist).coerceIn(100f, 3700f),
-                    (player.posY + sin(dropAngle) * dropDist).coerceIn(100f, 3700f)
+                    (player.posX + cos(dropAngle) * dropDist).coerceIn(100f, 6100f),
+                    (player.posY + sin(dropAngle) * dropDist).coerceIn(100f, 6100f)
                 )
-            }
-
-            // Prepare 3-perk "Version Upgrade" roguelite perk selection!
-            val available = VersionPerk.values().filterNot { _unlockedPerks.value.contains(it) }
-            if (available.isNotEmpty()) {
-                val perksToShow = available.shuffled().take(3)
-                _perkSelectionOptions.value = perksToShow
-                return // Stay in TRIVIA_MODAL to show perk selection
-            } else {
-                // All perks unlocked: bonus score
-                _score.value += 1000
-                _triviaFeedback.value = "ALL VERSION UPGRADES MASTERED! +1000 BONUS PTS!"
             }
         } else {
             soundPlayer.playSfx(SoundEffect.TRIVIA_WRONG)
             _triviaFeedback.value = "INCORRECT! Hack failed."
         }
-
-        player.isMovementLocked = false
-        _sessionState.value = GameSessionState.PLAYING
-        _currentTriviaQuestion.value = null
-        _perkSelectionOptions.value = null
     }
 
     fun selectVersionPerk(perk: VersionPerk) {
         unlockPerk(perk)
         _perkSelectionOptions.value = null
         _currentTriviaQuestion.value = null
+        _triviaSelectedAnswerIndex.value = null
+        _triviaRevealedAnswerIndex.value = null
+        _triviaRevealCountdownMs.value = 0
         player.isMovementLocked = false
         _sessionState.value = GameSessionState.PLAYING
     }
@@ -2266,6 +2823,150 @@ class ArenaManager(
                 player.isFirewallShieldActive = true
             }
         }
+
+        // Evolve active weapon upon reaching Kotlin 2.0+ perk level (or >= 2 perks)
+        if (_unlockedPerks.value.size >= 2) {
+            evolveActiveWeapon()
+        }
+    }
+
+    fun evolveActiveWeapon() {
+        val current = player.activeWeapon
+        val evolved = when (current) {
+            WeaponType.RAPID_BYTE_BLASTER -> WeaponType.HYPER_PLASMA_GATLING
+            WeaponType.TWIN_PULSE -> WeaponType.QUAD_HELIX_DISRUPTOR
+            WeaponType.HEAVY_RAILGUN -> WeaponType.QUANTUM_SINGULARITY_CANNON
+            else -> current
+        }
+        if (evolved != current) {
+            player.activeWeapon = evolved
+            _activeWeapon.value = evolved
+            _isWeaponEvolved.value = true
+            soundPlayer.playSfx(SoundEffect.VOICE_OVERCLOCK)
+            triggerScreenShake(ScreenShakeTier.HEAVY)
+            addFloatingText(player.posX, player.posY, "🔥 WEAPON EVOLVED: ${evolved.displayName}!", Color(0xFFFFD600), durationMs = 2000)
+            _triviaFeedback.value = "🔥 WEAPON EVOLVED: ${evolved.displayName}!"
+        }
+    }
+
+    fun advanceVersionPerk() {
+        val available = VersionPerk.values().filterNot { _unlockedPerks.value.contains(it) }
+        if (available.isNotEmpty()) {
+            selectVersionPerk(available.first())
+        } else {
+            evolveActiveWeapon()
+        }
+    }
+
+    fun chargeUltimate(amount: Float) {
+        val old = _ultimateMeter.value
+        val newMeter = (old + amount).coerceIn(0.0f, 1.0f)
+        _ultimateMeter.value = newMeter
+        if (newMeter >= 1.0f && old < 1.0f) {
+            soundPlayer.playSfx(SoundEffect.VOICE_ULTIMATE_READY)
+            addFloatingText(player.posX, player.posY, "⚡ ULTIMATE READY! [Q / LT]", Color(0xFFFFD600), durationMs = 1500)
+        }
+    }
+
+    fun triggerUltimateAbility(): Boolean {
+        if (_ultimateMeter.value < 1.0f) return false
+        _ultimateMeter.value = 0.0f
+        _ultimateMagnetRemainingMs.value = 3000
+        soundPlayer.playSfx(SoundEffect.SFX_ULTIMATE_DETONATION)
+        triggerScreenShake(ScreenShakeTier.CATACLYSM)
+        triggerWorldShockwave(player.posX, player.posY, intensity = 1.0f)
+        onTriggerCombatImpact?.invoke(0.9f)
+        triggerHitStop(55)
+
+        when (player.archetype) {
+            PlayerArchetype.CYBER_CODER -> {
+                soundPlayer.playSfx(SoundEffect.VOICE_OVERCLOCK)
+                addFloatingText(player.posX, player.posY, "⚡ ORBITAL COMPILER STRIKE!", Color(0xFF00E5FF), durationMs = 2000)
+                _triviaFeedback.value = "💥 ORBITAL COMPILER STRIKE: PURGING ALL NEARBY ANOMALIES!"
+                val strikeRadius = 1200f
+                val targets = bugs.filter { distance(player.posX, player.posY, it.posX, it.posY) <= strikeRadius }
+                targets.forEach { targetBug ->
+                    spawnDebris(targetBug.posX, targetBug.posY, 20f, Color(0xFF00E5FF), count = 16, speed = 0.6f)
+                    killBug(targetBug, isAoEOrLaser = true, isUltimateKill = true)
+                }
+                boss?.let { b ->
+                    if (!b.isDefeated && distance(player.posX, player.posY, b.posX, b.posY) <= strikeRadius) {
+                        b.takeDamage(15)
+                        addFloatingText(b.posX, b.posY, "-15 ORBITAL CRIT!", Color(0xFFFF1744))
+                        spawnDebris(b.posX, b.posY, 30f, Color(0xFF00E5FF), count = 25, speed = 0.8f)
+                    }
+                }
+            }
+            PlayerArchetype.KOTLIN_BOT -> {
+                soundPlayer.playSfx(SoundEffect.VOICE_RAMPAGE)
+                addFloatingText(player.posX, player.posY, "💥 EMP OVERLOAD PURGE!", Color(0xFF76FF03), durationMs = 2000)
+                _triviaFeedback.value = "⚡ EMP OVERLOAD: ENEMY PROJECTILES WIPED • SWARMS VAPORIZED!"
+                val enemyBullets = projectiles.filter { !it.isPlayerProjectile }
+                if (enemyBullets.isNotEmpty()) {
+                    enemyBullets.forEach { bullet ->
+                        bullet.isDestroyed = true
+                        spawnDebris(bullet.posX, bullet.posY, 10f, Color(0xFF76FF03), count = 4, size = 4f)
+                    }
+                    projectiles.removeAll(enemyBullets)
+                    runCatching { actorManager.remove(enemyBullets) }
+                }
+                val allLivingBugs = bugs.filter { it.hp > 0 }
+                allLivingBugs.forEach { bug ->
+                    if (bug.isMemoryLeak || bug.isDeadlock || bug.isPhantom) {
+                        bug.freeze(5000)
+                        bug.takeDamage(1, 0f, 0f, isHeavyRailgun = true)
+                        addFloatingText(bug.posX, bug.posY, "⚡ EMP FROZEN!", Color(0xFF00E5FF))
+                    } else {
+                        spawnDebris(bug.posX, bug.posY, 12f, Color(0xFF76FF03), count = 10, speed = 0.4f)
+                        killBug(bug, isAoEOrLaser = true)
+                    }
+                }
+                boss?.let { b ->
+                    if (!b.isDefeated) {
+                        b.takeDamage(8)
+                        addFloatingText(b.posX, b.posY, "-8 EMP DISRUPT!", Color(0xFF76FF03))
+                    }
+                }
+            }
+            PlayerArchetype.ARCH_DEV -> {
+                soundPlayer.playSfx(SoundEffect.VOICE_TITAN_ALERT)
+                addFloatingText(player.posX, player.posY, "🛡️ HOLO-DECOY MATRIX DEPLOYED!", Color(0xFFD500F9), durationMs = 2000)
+                _triviaFeedback.value = "🤖 HOLO-DECOYS DEPLOYED: TAUNT AGGRO ACTIVE (10s)!"
+                val decoy1 = DecoyVoxelActor(player.posX - 70f, player.posY - 40f, remainingLifeMs = 10000)
+                val decoy2 = DecoyVoxelActor(player.posX + 70f, player.posY + 40f, remainingLifeMs = 10000)
+                decoys.add(decoy1)
+                decoys.add(decoy2)
+                runCatching { actorManager.add(listOf(decoy1, decoy2)) }
+                spawnDebris(decoy1.posX, decoy1.posY, 16f, Color(0xFFD500F9), count = 12, speed = 0.4f)
+                spawnDebris(decoy2.posX, decoy2.posY, 16f, Color(0xFFD500F9), count = 12, speed = 0.4f)
+            }
+        }
+        return true
+    }
+
+    fun triggerPlayerUltimate(): Boolean = triggerUltimateAbility()
+
+    fun triggerCrisisEvent(event: CrisisEvent = CrisisEvent.MEMORY_LEAK_SURGE) {
+        _activeCrisisEvent.value = event
+        _activeCrisisTimerSeconds.value = event.durationSeconds
+        crisisAccumulatorMs = 0
+        soundPlayer.playSfx(SoundEffect.VOICE_CRISIS_SURGE)
+        triggerScreenShake(ScreenShakeTier.HEAVY)
+        addFloatingText(player.posX, player.posY, "🚨 ${event.title}!", event.bannerColor, durationMs = 2500)
+        _triviaFeedback.value = "🚨 ${event.title} • ${event.description}"
+
+        when (event) {
+            CrisisEvent.MEMORY_LEAK_SURGE -> {
+                repeat(6) {
+                    spawnSingleBug(type = BugType.MEMORY_LEAK)
+                }
+                _multiplier.value = (_multiplier.value * 2).coerceAtMost(8)
+            }
+            CrisisEvent.GRID_OVERCHARGE -> {
+                player.isFirewallShieldActive = true
+                player.invulnerableTimerMs = event.durationSeconds * 1000
+            }
+        }
     }
 
     fun activatePowerUp(powerUp: PowerUpType, durationSeconds: Int = powerUp.durationSeconds) {
@@ -2289,8 +2990,8 @@ class ArenaManager(
             }
             PowerUpType.MEGA_FRENZY_NUKE -> {
                 _multiplier.value = 5
-                _score.value += bugs.size * 300
-                actorManager.remove(bugs)
+                addScore(bugs.size * 300)
+                runCatching { actorManager.remove(bugs) }
                 bugs.clear()
                 spawnBugs(6)
             }
@@ -2310,11 +3011,13 @@ class ArenaManager(
 
     internal fun endRound() {
         soundPlayer.stopBgm()
+        soundPlayer.stopAllSfx()
         soundPlayer.startTitleTheme()
+        roundOverInputCooldownMs = 1800
         _sessionState.value = GameSessionState.ROUND_OVER
         LocalLeaderboardManager.addEntry(
             LeaderboardEntry(
-                playerName = playerHandle.value.ifBlank { "Dev_Kotlin" },
+                playerName = playerHandle.value.trim().ifBlank { "OPERATOR" },
                 score = _score.value,
                 gemsCollected = _gemsCollectedTotal.value,
                 triviaCorrect = _triviaCorrectCount.value,
@@ -2342,15 +3045,33 @@ class ArenaManager(
         gunDrops.clear()
         projectiles.clear()
         turrets.clear()
+        decoys.clear()
+        _ultimateMeter.value = 0f
+        _isWeaponEvolved.value = false
+        _activeCrisisEvent.value = null
+        _activeCrisisTimerSeconds.value = 0
+        hitStopTimerMs = 0
         drone = null
         boss = null
         hasSpawnedBoss = false
         player.isMovementLocked = false
         _triviaLockoutRemainingMs.value = 0
+        _triviaSelectedAnswerIndex.value = null
+        _triviaRevealedAnswerIndex.value = null
+        _triviaRevealCountdownMs.value = 0
+        _triviaPickupCooldownMs.value = 0
+        _ultimateMagnetRemainingMs.value = 0
         proceduralFloorTiles.clear()
         proceduralFloorTraces.clear()
         proceduralWalls.clear()
+        for (chunk in arenaChunks) {
+            chunk.clear()
+        }
         walkableCells.clear()
+        cachedWalkableList = emptyList()
+        for (arr in isCellWalkable) {
+            arr.fill(false)
+        }
         synchronized(debrisParticles) { debrisParticles.clear() }
         synchronized(floatingTexts) { floatingTexts.clear() }
     }
@@ -2358,9 +3079,11 @@ class ArenaManager(
     private fun spawnInitialEntities(isStartup: Boolean = false) {
         spawnMapStructures()
 
-        player = PlayerVoxelActor(1900f, 1900f, archetype = _selectedArchetype.value)
+        player = PlayerVoxelActor(3100f, 3100f, archetype = _selectedArchetype.value)
+        player.isPaused = isStartup
+        player.isMovementLocked = isStartup
         player.groundZProvider = ::getGroundZ
-        player.posZ = getGroundZ(1900f, 1900f)
+        player.posZ = getGroundZ(3100f, 3100f)
         player.onGamepadButton = ::handleGamepadButton
         player.onFireWeaponTriggered = ::firePlayerWeapon
         player.onDashTriggered = { onPlayerDashExecuted(player.posX, player.posY) }
@@ -2379,8 +3102,8 @@ class ArenaManager(
         }
 
         if (!isStartup) {
-            spawnGems(80)
-            spawnBugs(38)
+            spawnGems(140)
+            spawnBugs(120)
         }
     }
 
@@ -2391,86 +3114,334 @@ class ArenaManager(
         candidateBarrels: MutableList<Pair<Float, Float>> = mutableListOf(),
         candidateBarricades: MutableList<Pair<Float, Float>> = mutableListOf()
     ) {
+        val seed = computeWorldSeed(playerHandle.value, currentFloor.value)
+        _activeWorldSeed.value = seed
+        perlinNoise = PerlinNoise(seed = seed)
+        val mapRandom = Random(seed)
+
         proceduralFloorTiles.clear()
         proceduralFloorTraces.clear()
         proceduralWalls.clear()
+        for (chunk in arenaChunks) {
+            chunk.clear()
+        }
         walkableCells.clear()
+        for (arr in isCellWalkable) {
+            arr.fill(false)
+        }
         cellHeights.clear()
         ramps.clear()
+        proceduralIslands.clear()
 
         val theme = getFloorTheme(currentFloor.value)
         val step = 100f
         val gridMin = 100f
-        val gridMax = 3700f
-        val numSteps = ((gridMax - gridMin) / step).toInt() + 1 // 37 (gx in 0..36, gy in 0..36)
-        val center = 1900f
+        val gridMax = 6100f
+        val numSteps = ((gridMax - gridMin) / step).toInt() + 1 // 61 (gx in 0..60, gy in 0..60)
+        val center = 3100f
 
-        // Phase 1: Determine walkable cells and sample Perlin / fBm noise for candidate props
-        for (gx in 0 until numSteps) {
-            for (gy in 0 until numSteps) {
-                isCellWalkable[gx][gy] = false
-            }
-        }
+        val seedX = mapRandom.nextFloat() * 1000f
+        val seedY = mapRandom.nextFloat() * 1000f
 
-        // Procedural organic border noise seeds
-        val seedOffX = perlinNoise.noise2D(77.11f, 88.22f) * 40f
-        val seedOffY = perlinNoise.noise2D(99.33f, 33.44f) * 40f
+        val archetypeId = ((((seed ushr 32) xor seed) and 0x7FFFFFFFFFFFFFFFL) % 4L).toInt()
 
+        val rawLand = Array(numSteps) { BooleanArray(numSteps) }
         for (gx in 0 until numSteps) {
             for (gy in 0 until numSteps) {
                 val worldX = gridMin + gx * step
                 val worldY = gridMin + gy * step
                 val distCenter = distance(worldX, worldY, center, center)
 
-                // 1. Guaranteed central core plaza (distCenter <= 550f)
-                val inCore = distCenter <= 550f
+                val nx = (worldX - center) * 0.0011f + seedX
+                val ny = (worldY - center) * 0.0011f + seedY
+                val inBounds = gx in 1..59 && gy in 1..59
+                val isCenterHub = distCenter <= 380f
 
-                // 2. Guaranteed grand highways along cardinal axes within 1450f
-                val inHighway = (kotlin.math.abs(worldX - center) <= 150f || kotlin.math.abs(worldY - center) <= 150f) && distCenter <= 1450f
+                val borderDist = minOf(gx, 60 - gx, gy, 60 - gy)
+                val borderPenalty = if (borderDist <= 2) (3 - borderDist) * 0.5f else 0f
 
-                // 3. Multi-frequency organic border noise
-                val angle = kotlin.math.atan2(worldY - center, worldX - center)
-                val polarNoise1 = perlinNoise.noise2D(kotlin.math.cos(angle) * 1.6f + seedOffX, kotlin.math.sin(angle) * 1.6f + seedOffY)
-                val polarNoise2 = perlinNoise.noise2D(kotlin.math.cos(angle * 3f) * 2.2f, kotlin.math.sin(angle * 3f) * 2.2f) * 0.4f
-                val cartesianNoise = perlinNoise.noise2D(worldX * 0.0016f + seedOffX, worldY * 0.0016f + seedOffY)
-                val fineJitter = perlinNoise.noise2D(worldX * 0.0045f, worldY * 0.0045f) * 0.25f
-
-                // Dynamic boundary radius varying between ~1100f and ~1720f (irregular non-circular shape)
-                val dynamicRadius = 1420f + (polarNoise1 * 260f) + (polarNoise2 * 140f) + (cartesianNoise * 180f) + (fineJitter * 80f)
-
-                // 4. Fractal Brownian motion density mask for organic bays, inlets, and promontories
-                val densityMask = perlinNoise.fbm2D(worldX * 0.0012f + seedOffX, worldY * 0.0012f + seedOffY, octaves = 3)
-
-                val inArena = gx in 1..35 && gy in 1..35 && (
-                    inCore ||
-                    inHighway ||
-                    (distCenter <= dynamicRadius && densityMask > 0.30f)
-                )
-
-                if (!inArena) continue
-
-                isCellWalkable[gx][gy] = true
-                val cell = Pair(gx, gy)
-                walkableCells.add(cell)
-                cellHeights[cell] = 0f
-
-                // Candidate props placement: sample Perlin noise for organic clustering while keeping center clear
-                if (distCenter in 450f..1550f) {
-                    val pNoise = perlinNoise.noise2D(gx * 0.18f, gy * 0.18f)
-                    val fbmVal = perlinNoise.fbm2D(gx * 0.14f, gy * 0.14f, octaves = 3)
-                    val absNoise = kotlin.math.abs(pNoise)
-                    when {
-                        pNoise > 0.35f || fbmVal > 0.70f -> candidateRacks.add(Pair(worldX, worldY))
-                        pNoise < -0.35f || fbmVal < 0.30f -> candidateTrees.add(Pair(worldX, worldY))
-                        fbmVal in 0.45f..0.55f -> candidateBarricades.add(Pair(worldX, worldY))
-                        absNoise in 0.10f..0.22f -> candidateCrates.add(Pair(worldX, worldY))
-                        absNoise in 0.22f..0.34f -> candidateBarrels.add(Pair(worldX, worldY))
+                val isSolid = when (archetypeId) {
+                    0 -> { // Archetype 0: Sprawling Cyber-Metropolis with Canal Trenches
+                        val elevation = perlinNoise.fbm2D(nx, ny, octaves = 4)
+                        val canalNoise = perlinNoise.noise2D(nx * 2.2f + 11.3f, ny * 2.2f + 37.1f)
+                        val isCanal = kotlin.math.abs(canalNoise) < 0.11f
+                        val isBridge = ((gx % 9 in 4..5) || (gy % 9 in 4..5)) && kotlin.math.abs(canalNoise) < 0.24f
+                        (elevation - borderPenalty > -0.10f && (!isCanal || isBridge)) || isCenterHub
                     }
+                    1 -> { // Archetype 1: Twin Continents & The Great Rift
+                        val riftWarp = perlinNoise.noise2D(nx * 1.5f + 25f, ny * 1.5f + 50f) * 10f
+                        val riftAxis = (gx - gy).toFloat() + riftWarp
+                        val isRift = kotlin.math.abs(riftAxis) < 3.2f
+                        val isCauseway = kotlin.math.abs(gx + gy - 60) <= 2 ||
+                                (gx in 12..15 && gy in 12..15) ||
+                                (gx in 45..48 && gy in 45..48)
+                        val elevation = perlinNoise.fbm2D(nx, ny, octaves = 3)
+                        ((!isRift || isCauseway) && (elevation - borderPenalty > -0.18f)) || isCenterHub
+                    }
+                    2 -> { // Archetype 2: Crescent Bay & Horseshoe Citadel
+                        val angle = kotlin.math.atan2((gy - 30).toFloat(), (gx - 30).toFloat())
+                        val rad = kotlin.math.sqrt(((gx - 30) * (gx - 30) + (gy - 30) * (gy - 30)).toFloat())
+                        val bayWarp = perlinNoise.noise2D(nx * 2f, ny * 2f) * 0.35f
+                        val inBaySector = (angle + bayWarp) in -0.3f..1.1f && rad in 5.5f..23f
+                        val isCenterIsland = rad <= 5.5f
+                        val isSkyBridge = (kotlin.math.abs(angle - (-0.3f)) < 0.12f || kotlin.math.abs(angle - 1.1f) < 0.12f) && rad <= 14f
+                        val elevation = perlinNoise.fbm2D(nx, ny, octaves = 3)
+                        isCenterIsland || isCenterHub || ((!inBaySector || isSkyBridge) && (elevation - borderPenalty > -0.22f))
+                    }
+                    else -> { // Archetype 3: Quad-Continent Archipelago
+                        val crossWarpX = perlinNoise.noise2D(nx * 1.8f, ny * 1.8f) * 4f
+                        val crossWarpY = perlinNoise.noise2D(nx * 1.8f + 30f, ny * 1.8f + 60f) * 4f
+                        val isSeaChannel = (kotlin.math.abs(gx - 30 + crossWarpX) < 2.5f || kotlin.math.abs(gy - 30 + crossWarpY) < 2.5f)
+                        val isMainCauseway = (kotlin.math.abs(gx - 30) <= 2 && kotlin.math.abs(gy - 30) <= 22) ||
+                                (kotlin.math.abs(gy - 30) <= 2 && kotlin.math.abs(gx - 30) <= 22)
+                        val isDiagonalBridge = kotlin.math.abs(kotlin.math.abs(gx - 30) - kotlin.math.abs(gy - 30)) < 1.8f && kotlin.math.abs(gx - 30) in 12..18
+                        val elevation = perlinNoise.fbm2D(nx, ny, octaves = 3)
+                        isCenterHub || ((!isSeaChannel || isMainCauseway || isDiagonalBridge) && (elevation - borderPenalty > -0.18f))
+                    }
+                }
+
+                rawLand[gx][gy] = inBounds && isSolid
+            }
+        }
+
+        // Traversability & Component Connectivity:
+        // Run BFS from center cell (30, 30), find secondary landmasses (>= 8 cells),
+        // and carve 3-tile wide causeways to central continent. Discard small specks (< 8 cells).
+        val cardinals = listOf(Pair(0, 1), Pair(0, -1), Pair(1, 0), Pair(-1, 0))
+        val visited = Array(numSteps) { BooleanArray(numSteps) }
+
+        val centralContinent = mutableSetOf<Pair<Int, Int>>()
+        val mainQueue = ArrayDeque<Pair<Int, Int>>()
+        val startCell = Pair(30, 30)
+        visited[30][30] = true
+        centralContinent.add(startCell)
+        mainQueue.add(startCell)
+
+        while (mainQueue.isNotEmpty()) {
+            val (cx, cy) = mainQueue.removeFirst()
+            for ((dx, dy) in cardinals) {
+                val nx = cx + dx
+                val ny = cy + dy
+                if (nx in 1..59 && ny in 1..59 && rawLand[nx][ny] && !visited[nx][ny]) {
+                    visited[nx][ny] = true
+                    centralContinent.add(Pair(nx, ny))
+                    mainQueue.add(Pair(nx, ny))
                 }
             }
         }
 
-        // Phase 2: Emit floor tiles & District Micro-Biomes (flat plane at Z = -6f, top surface at Z = 0f)
+        val secondaryComponents = mutableListOf<MutableList<Pair<Int, Int>>>()
+        for (gx in 1..59) {
+            for (gy in 1..59) {
+                if (rawLand[gx][gy] && !visited[gx][gy]) {
+                    val component = mutableListOf<Pair<Int, Int>>()
+                    val q = ArrayDeque<Pair<Int, Int>>()
+                    q.add(Pair(gx, gy))
+                    visited[gx][gy] = true
+                    component.add(Pair(gx, gy))
+                    while (q.isNotEmpty()) {
+                        val (cx, cy) = q.removeFirst()
+                        for ((dx, dy) in cardinals) {
+                            val nx = cx + dx
+                            val ny = cy + dy
+                            if (nx in 1..59 && ny in 1..59 && rawLand[nx][ny] && !visited[nx][ny]) {
+                                visited[nx][ny] = true
+                                component.add(Pair(nx, ny))
+                                q.add(Pair(nx, ny))
+                            }
+                        }
+                    }
+                    secondaryComponents.add(component)
+                }
+            }
+        }
+
+        val causewayCells = mutableSetOf<Pair<Int, Int>>()
+        val connectedLand = centralContinent.toMutableSet()
+        val islandsToConnect = secondaryComponents.filter { it.size >= 8 }.toMutableList()
+
+        while (islandsToConnect.isNotEmpty()) {
+            var bestIslandIdx = -1
+            var bestIslandCell = Pair(0, 0)
+            var bestTargetCell = Pair(0, 0)
+            var minSqDist = Float.MAX_VALUE
+
+            for (idx in islandsToConnect.indices) {
+                val island = islandsToConnect[idx]
+                for (c1 in island) {
+                    for (c2 in connectedLand) {
+                        val dx = (c1.first - c2.first).toFloat()
+                        val dy = (c1.second - c2.second).toFloat()
+                        val d2 = dx * dx + dy * dy
+                        if (d2 < minSqDist) {
+                            minSqDist = d2
+                            bestIslandIdx = idx
+                            bestIslandCell = c1
+                            bestTargetCell = c2
+                        }
+                    }
+                }
+            }
+
+            if (bestIslandIdx != -1) {
+                val island = islandsToConnect.removeAt(bestIslandIdx)
+                var currX = bestIslandCell.first
+                var currY = bestIslandCell.second
+                val targetX = bestTargetCell.first
+                val targetY = bestTargetCell.second
+
+                val stepX = if (targetX >= currX) 1 else -1
+                val stepY = if (targetY >= currY) 1 else -1
+
+                fun carvePoint(x: Int, y: Int) {
+                    for (ox in -1..1) {
+                        for (oy in -1..1) {
+                            if (kotlin.math.abs(ox) + kotlin.math.abs(oy) <= 1) {
+                                val cx = (x + ox).coerceIn(1, 59)
+                                val cy = (y + oy).coerceIn(1, 59)
+                                causewayCells.add(Pair(cx, cy))
+                                connectedLand.add(Pair(cx, cy))
+                            }
+                        }
+                    }
+                }
+
+                while (currX != targetX) {
+                    carvePoint(currX, currY)
+                    currX += stepX
+                }
+                while (currY != targetY) {
+                    carvePoint(currX, currY)
+                    currY += stepY
+                }
+                carvePoint(targetX, targetY)
+
+                connectedLand.addAll(island)
+            } else {
+                break
+            }
+        }
+
+        for (cell in connectedLand) {
+            val (gx, gy) = cell
+            if (gx in 1..59 && gy in 1..59) {
+                isCellWalkable[gx][gy] = true
+                walkableCells.add(cell)
+                cellHeights[cell] = 0f
+            }
+        }
+
+        // Dynamic Organic Biomes & 4 Conference District Anchors
+        val districtNames = listOf(
+            "CYBER-GARDEN GROVE",
+            "QUANTUM SERVER CITADEL",
+            "SOUTH INDUSTRIAL DEPOT",
+            "SCRAPYARD REFINERY"
+        )
+
+        fun getDistrictForPoint(worldX: Float, worldY: Float): Int {
+            val dx = worldX - center
+            val dy = worldY - center
+            val warpDist = perlinNoise.noise2D(worldX * 0.0012f + seedX, worldY * 0.0012f + seedY) * 360f
+            val wDx = dx + warpDist
+            val wDy = dy - warpDist
+            return if (kotlin.math.abs(wDx) > kotlin.math.abs(wDy)) {
+                if (wDx < 0f) 0 else 2 // 0: West (Cyber-Garden Grove), 2: East (South Industrial Depot)
+            } else {
+                if (wDy < 0f) 1 else 3 // 1: North (Quantum Server Citadel), 3: South (Scrapyard Refinery)
+            }
+        }
+
+        for (d in 0..3) {
+            val targetAngle = when (d) {
+                0 -> kotlin.math.PI.toFloat()
+                1 -> -kotlin.math.PI.toFloat() * 0.5f
+                2 -> 0f
+                else -> kotlin.math.PI.toFloat() * 0.5f
+            }
+            val angleJitter = (mapRandom.nextFloat() - 0.5f) * 0.4f
+            val distJitter = 1600f + mapRandom.nextFloat() * 600f
+            val targetX = center + kotlin.math.cos(targetAngle + angleJitter) * distJitter
+            val targetY = center + kotlin.math.sin(targetAngle + angleJitter) * distJitter
+
+            val districtCells = walkableCells.filter { (gx, gy) ->
+                val wx = gridMin + gx * step
+                val wy = gridMin + gy * step
+                getDistrictForPoint(wx, wy) == d && distance(wx, wy, center, center) > 600f
+            }
+            val bestCell = if (districtCells.isNotEmpty()) {
+                districtCells.minByOrNull { (gx, gy) ->
+                    val wx = gridMin + gx * step
+                    val wy = gridMin + gy * step
+                    val dx = wx - targetX
+                    val dy = wy - targetY
+                    dx * dx + dy * dy
+                } ?: districtCells.first()
+            } else {
+                walkableCells.minByOrNull { (gx, gy) ->
+                    val wx = gridMin + gx * step
+                    val wy = gridMin + gy * step
+                    val dx = wx - targetX
+                    val dy = wy - targetY
+                    dx * dx + dy * dy
+                } ?: Pair(30, 30)
+            }
+
+            val cX = gridMin + bestCell.first * step
+            val cY = gridMin + bestCell.second * step
+            val baseRadius = 450f
+            val jitterSeed = (d + 1) * 17.33f + mapRandom.nextFloat() * 10f
+            proceduralIslands.add(
+                ProceduralIsland(
+                    centerX = cX,
+                    centerY = cY,
+                    radius = baseRadius,
+                    jitterSeed = jitterSeed,
+                    districtIndex = d,
+                    districtName = districtNames[d]
+                )
+            )
+        }
+
+        // Candidate Props on Valid Walkable Cells
+        for ((gx, gy) in walkableCells) {
+            val worldX = gridMin + gx * step
+            val worldY = gridMin + gy * step
+            val distCenter = distance(worldX, worldY, center, center)
+
+            if (distCenter > 450f && Pair(gx, gy) !in causewayCells) {
+                val pNoise = perlinNoise.noise2D(gx * 0.18f, gy * 0.18f)
+                val fbmVal = perlinNoise.fbm2D(gx * 0.14f, gy * 0.14f, octaves = 3)
+                val absNoise = kotlin.math.abs(pNoise)
+                val district = getDistrictForPoint(worldX, worldY)
+
+                when (district) {
+                    0 -> { // Cyber-Garden Grove: Trees & Crates
+                        candidateTrees.add(Pair(worldX, worldY))
+                        if (absNoise in 0.08f..0.38f) {
+                            candidateCrates.add(Pair(worldX, worldY))
+                        }
+                    }
+                    1 -> { // Quantum Server Citadel: Server Racks
+                        candidateRacks.add(Pair(worldX, worldY))
+                    }
+                    2 -> { // South Industrial Depot: Crates
+                        candidateCrates.add(Pair(worldX, worldY))
+                    }
+                    3 -> { // Scrapyard Refinery: Explosive Barrels
+                        candidateBarrels.add(Pair(worldX, worldY))
+                    }
+                }
+                if (fbmVal in 0.44f..0.56f || (gx + gy) % 7 == 0) {
+                    candidateBarricades.add(Pair(worldX, worldY))
+                }
+            }
+        }
+
+        // Phase 2: Emit Floor Tiles & District Micro-Biomes (flat plane at Z = -6f, top surface at Z = 0f)
+        val ensureBridgeTrace = causewayCells.isEmpty()
+        var hasAddedBridgeTrace = false
+
         for (gx in 0 until numSteps) {
             for (gy in 0 until numSteps) {
                 val worldX = gridMin + gx * step
@@ -2479,18 +3450,18 @@ class ArenaManager(
 
                 if (walkableCells.contains(cell)) {
                     val distCenter = distance(worldX, worldY, center, center)
+                    val isCauseway = causewayCells.contains(cell)
 
                     when {
-                        // 1. Central Grand CPU Core Plaza (distCenter <= 550f)
-                        distCenter <= 550f -> {
+                        // 1. Central Grand CPU Core Plaza (distCenter <= 350f)
+                        distCenter <= 350f -> {
                             val isCpuCore = distCenter <= 250f
                             val floorCol = if (isCpuCore) Color(0xFF0D1B2A) else Color(0xFF162330)
-                            proceduralFloorTiles.add(
+                            addFloorTile(
                                 VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, floorCol, isFloor = true)
                             )
-                            // Concentric Gold Heat-Sink Traces (0xFFFFD600)
                             val goldPhase = if (isCpuCore) (gx + gy) * 0.4f else distCenter * 0.015f
-                            proceduralFloorTraces.add(
+                            addFloorTrace(
                                 FloorTrace(
                                     x = worldX,
                                     y = worldY,
@@ -2505,74 +3476,8 @@ class ArenaManager(
                                     maxAlpha = 0.95f
                                 )
                             )
-                            // Cyan Crosshairs along center axes (gx == 18 || gy == 18)
-                            if (gx == 18) {
-                                proceduralFloorTraces.add(
-                                    FloorTrace(
-                                        x = worldX,
-                                        y = worldY,
-                                        z = -2f,
-                                        sizeX = 16f,
-                                        sizeY = 96f,
-                                        sizeZ = 2f,
-                                        baseColor = Color(0xFF00E5FF),
-                                        pulsePhase = 0f,
-                                        pulseSpeed = 2.5f,
-                                        minAlpha = 0.60f,
-                                        maxAlpha = 1.0f
-                                    )
-                                )
-                            }
-                            if (gy == 18) {
-                                proceduralFloorTraces.add(
-                                    FloorTrace(
-                                        x = worldX,
-                                        y = worldY,
-                                        z = -2f,
-                                        sizeX = 96f,
-                                        sizeY = 16f,
-                                        sizeZ = 2f,
-                                        baseColor = Color(0xFF00E5FF),
-                                        pulsePhase = 0f,
-                                        pulseSpeed = 2.5f,
-                                        minAlpha = 0.60f,
-                                        maxAlpha = 1.0f
-                                    )
-                                )
-                            }
-                        }
-
-                        // 2. Ring Concourse: Circular Cyber-Road at radius 1000f connecting all 4 districts
-                        kotlin.math.abs(distCenter - 1000f) <= 90f -> {
-                            proceduralFloorTiles.add(
-                                VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, Color(0xFF192330), isFloor = true)
-                            )
-                            // Glowing Amber Guidance Nodes / Roadway Chevrons
-                            proceduralFloorTraces.add(
-                                FloorTrace(
-                                    x = worldX,
-                                    y = worldY,
-                                    z = -2f,
-                                    sizeX = 32f,
-                                    sizeY = 32f,
-                                    sizeZ = 2f,
-                                    baseColor = Color(0xFFFFB300),
-                                    pulsePhase = distCenter * 0.02f,
-                                    pulseSpeed = 3f,
-                                    minAlpha = 0.40f,
-                                    maxAlpha = 0.95f
-                                )
-                            )
-                        }
-
-                        // 3. Grand Circuit Highways: 4 illuminated cardinal highways (4-tile-wide pathways)
-                        (gx in 17..20) || (gy in 17..20) -> {
-                            proceduralFloorTiles.add(
-                                VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, Color(0xFF16202A), isFloor = true)
-                            )
-                            // Glowing Cyan Center Divider along highway mid-lines
-                            if (gx == 18) {
-                                proceduralFloorTraces.add(
+                            if (gx == 30) {
+                                addFloorTrace(
                                     FloorTrace(
                                         x = worldX,
                                         y = worldY,
@@ -2588,8 +3493,8 @@ class ArenaManager(
                                     )
                                 )
                             }
-                            if (gy == 18) {
-                                proceduralFloorTraces.add(
+                            if (gy == 30) {
+                                addFloorTrace(
                                     FloorTrace(
                                         x = worldX,
                                         y = worldY,
@@ -2605,95 +3510,95 @@ class ArenaManager(
                                     )
                                 )
                             }
-                            // Highway Border / Shoulder Caution Strips
-                            if (gx == 17 || gx == 20) {
-                                proceduralFloorTraces.add(
-                                    FloorTrace(
-                                        x = worldX,
-                                        y = worldY,
-                                        z = -2f,
-                                        sizeX = 6f,
-                                        sizeY = 96f,
-                                        sizeZ = 2f,
-                                        baseColor = Color(0xFFFFD600),
-                                        pulsePhase = 0f,
-                                        pulseSpeed = 2f,
-                                        minAlpha = 0.4f,
-                                        maxAlpha = 0.8f
-                                    )
-                                )
-                            }
-                            if (gy == 17 || gy == 20) {
-                                proceduralFloorTraces.add(
-                                    FloorTrace(
-                                        x = worldX,
-                                        y = worldY,
-                                        z = -2f,
-                                        sizeX = 96f,
-                                        sizeY = 6f,
-                                        sizeZ = 2f,
-                                        baseColor = Color(0xFFFFD600),
-                                        pulsePhase = 0f,
-                                        pulseSpeed = 2f,
-                                        minAlpha = 0.4f,
-                                        maxAlpha = 0.8f
-                                    )
-                                )
-                            }
                         }
 
-                        // Procedural Organic Micro-Biomes sampled from Perlin fBm Noise
-                        else -> {
-                            val biomeNoise = perlinNoise.fbm2D(gx * 0.12f, gy * 0.12f, octaves = 3)
-                            val traceNoise = perlinNoise.noise2D(gx * 0.25f + 13f, gy * 0.25f + 13f)
+                        // 2. Cyber-Bridge Causeways connecting islands across the digital abyss
+                        isCauseway || (ensureBridgeTrace && distCenter in 750f..1150f && (gx + gy) % 6 == 0) -> {
+                            hasAddedBridgeTrace = true
+                            addFloorTile(
+                                VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, Color(0xFF101B26), isFloor = true)
+                            )
+                            addFloorTrace(
+                                FloorTrace(
+                                    x = worldX,
+                                    y = worldY,
+                                    z = -2f,
+                                    sizeX = 24f,
+                                    sizeY = 24f,
+                                    sizeZ = 2f,
+                                    baseColor = Color(0xFF00E5FF),
+                                    pulsePhase = (gx + gy) * 0.35f,
+                                    pulseSpeed = 3f,
+                                    minAlpha = 0.50f,
+                                    maxAlpha = 0.95f
+                                )
+                            )
+                            addFloorTrace(
+                                FloorTrace(
+                                    x = worldX,
+                                    y = worldY,
+                                    z = -2f,
+                                    sizeX = 90f,
+                                    sizeY = 6f,
+                                    sizeZ = 2f,
+                                    baseColor = Color(0xFFFFD600),
+                                    pulsePhase = 0f,
+                                    pulseSpeed = 2f,
+                                    minAlpha = 0.40f,
+                                    maxAlpha = 0.85f
+                                )
+                            )
+                        }
 
-                            when {
-                                // 4. Server Farm & Data Vaults
-                                biomeNoise >= 0.62f -> {
-                                    proceduralFloorTiles.add(
+                        // 3. Dynamic Organic Conference District Biomes
+                        else -> {
+                            val district = getDistrictForPoint(worldX, worldY)
+                            when (district) {
+                                0 -> { // Cyber-Garden Grove (West)
+                                    addFloorTile(
+                                        VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, Color(0xFF20132B), isFloor = true)
+                                    )
+                                    addFloorTrace(
+                                        FloorTrace(
+                                            x = worldX,
+                                            y = worldY,
+                                            z = -2f,
+                                            sizeX = 14f,
+                                            sizeY = 76f,
+                                            sizeZ = 2f,
+                                            baseColor = Color(0xFFE040FB),
+                                            pulsePhase = (gx + gy) * 0.4f,
+                                            pulseSpeed = 2f,
+                                            minAlpha = 0.40f,
+                                            maxAlpha = 0.95f
+                                        )
+                                    )
+                                }
+                                1 -> { // Quantum Server Citadel (North)
+                                    addFloorTile(
                                         VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, Color(0xFF141F30), isFloor = true)
                                     )
-                                    if (traceNoise > 0.12f) {
-                                        proceduralFloorTraces.add(
-                                            FloorTrace(
-                                                x = worldX,
-                                                y = worldY,
-                                                z = -2f,
-                                                sizeX = 12f,
-                                                sizeY = 96f,
-                                                sizeZ = 2f,
-                                                baseColor = Color(0xFF00E5FF),
-                                                pulsePhase = gy * 0.35f,
-                                                pulseSpeed = 2.5f,
-                                                minAlpha = 0.40f,
-                                                maxAlpha = 0.95f
-                                            )
+                                    addFloorTrace(
+                                        FloorTrace(
+                                            x = worldX,
+                                            y = worldY,
+                                            z = -2f,
+                                            sizeX = 12f,
+                                            sizeY = 96f,
+                                            sizeZ = 2f,
+                                            baseColor = Color(0xFF00E5FF),
+                                            pulsePhase = gy * 0.35f,
+                                            pulseSpeed = 2.5f,
+                                            minAlpha = 0.40f,
+                                            maxAlpha = 0.95f
                                         )
-                                    } else if (traceNoise < -0.2f) {
-                                        proceduralFloorTraces.add(
-                                            FloorTrace(
-                                                x = worldX,
-                                                y = worldY,
-                                                z = -2f,
-                                                sizeX = 56f,
-                                                sizeY = 30f,
-                                                sizeZ = 2f,
-                                                baseColor = Color(0xFF0A1018),
-                                                pulsePhase = 0f,
-                                                minAlpha = 0.9f,
-                                                maxAlpha = 0.9f
-                                            )
-                                        )
-                                    }
+                                    )
                                 }
-
-                                // 5. Industrial Power Substation
-                                biomeNoise in 0.48f..0.62f -> {
-                                    proceduralFloorTiles.add(
+                                2 -> { // South Industrial Depot (East)
+                                    addFloorTile(
                                         VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, Color(0xFF221A15), isFloor = true)
                                     )
-                                    val hazardCol = if (traceNoise > 0f) Color(0xFFFFD600) else Color(0xFF2A2015)
-                                    proceduralFloorTraces.add(
+                                    addFloorTrace(
                                         FloorTrace(
                                             x = worldX,
                                             y = worldY,
@@ -2701,7 +3606,7 @@ class ArenaManager(
                                             sizeX = 74f,
                                             sizeY = 18f,
                                             sizeZ = 2f,
-                                            baseColor = hazardCol,
+                                            baseColor = Color(0xFFFFD600),
                                             pulsePhase = (gx - gy) * 0.4f,
                                             pulseSpeed = 3f,
                                             minAlpha = 0.40f,
@@ -2709,94 +3614,65 @@ class ArenaManager(
                                         )
                                     )
                                 }
-
-                                // 6. Quarantine Scrapyard
-                                biomeNoise in 0.35f..0.48f -> {
-                                    proceduralFloorTiles.add(
+                                else -> { // Scrapyard Refinery (South)
+                                    addFloorTile(
                                         VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, Color(0xFF151D18), isFloor = true)
                                     )
-                                    if (traceNoise > 0.08f) {
-                                        proceduralFloorTraces.add(
-                                            FloorTrace(
-                                                x = worldX,
-                                                y = worldY,
-                                                z = -2f,
-                                                sizeX = 46f,
-                                                sizeY = 46f,
-                                                sizeZ = 2f,
-                                                baseColor = Color(0xFF00E676),
-                                                pulsePhase = (gx + gy) * 0.5f,
-                                                pulseSpeed = 1.8f,
-                                                minAlpha = 0.40f,
-                                                maxAlpha = 0.95f
-                                            )
+                                    addFloorTrace(
+                                        FloorTrace(
+                                            x = worldX,
+                                            y = worldY,
+                                            z = -2f,
+                                            sizeX = 46f,
+                                            sizeY = 46f,
+                                            sizeZ = 2f,
+                                            baseColor = Color(0xFF00E676),
+                                            pulsePhase = (gx + gy) * 0.5f,
+                                            pulseSpeed = 1.8f,
+                                            minAlpha = 0.40f,
+                                            maxAlpha = 0.95f
                                         )
-                                    }
-                                }
-
-                                // 7. Quantum Cyber-Garden
-                                biomeNoise in 0.22f..0.35f -> {
-                                    proceduralFloorTiles.add(
-                                        VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, Color(0xFF20132B), isFloor = true)
                                     )
-                                    if (traceNoise > 0f) {
-                                        proceduralFloorTraces.add(
-                                            FloorTrace(
-                                                x = worldX,
-                                                y = worldY,
-                                                z = -2f,
-                                                sizeX = 14f,
-                                                sizeY = 76f,
-                                                sizeZ = 2f,
-                                                baseColor = Color(0xFFE040FB),
-                                                pulsePhase = (gx + gy) * 0.4f,
-                                                pulseSpeed = 2f,
-                                                minAlpha = 0.40f,
-                                                maxAlpha = 0.95f
-                                            )
-                                        )
-                                    }
-                                }
-
-                                // 8. Outer Megamap Checkered Tech Plaza
-                                else -> {
-                                    val isCheckered = (gx + gy) % 2 == 0
-                                    val col = if (isCheckered) theme.elevatedPlateauColor else theme.floorBaseColor
-                                    proceduralFloorTiles.add(
-                                        VoxelCuboid(worldX, worldY, -6f, 96f, 96f, 6f, col, isFloor = true)
-                                    )
-                                    if (traceNoise > 0.15f) {
-                                        proceduralFloorTraces.add(
-                                            FloorTrace(
-                                                x = worldX,
-                                                y = worldY,
-                                                z = -2f,
-                                                sizeX = 24f,
-                                                sizeY = 24f,
-                                                sizeZ = 2f,
-                                                baseColor = theme.primaryTraceColor,
-                                                pulsePhase = (gx + gy) * 0.3f,
-                                                pulseSpeed = 2f,
-                                                minAlpha = 0.30f,
-                                                maxAlpha = 0.70f
-                                            )
-                                        )
-                                    }
                                 }
                             }
                         }
                     }
                 } else {
                     // Outer Digital Abyss Floor Tile
-                    proceduralFloorTiles.add(
+                    addFloorTile(
                         VoxelCuboid(worldX, worldY, -30f, 96f, 96f, 4f, Color(0xFF060A0F), isFloor = true)
                     )
                     if ((gx + gy) % 3 == 0) {
-                        proceduralFloorTiles.add(
+                        addFloorTile(
                             VoxelCuboid(worldX, worldY, -28f, 96f, 6f, 2f, theme.secondaryTraceColor.copy(alpha = 0.25f), isFloor = true)
                         )
                     }
                 }
+            }
+        }
+
+        if (!hasAddedBridgeTrace) {
+            val outerWalkable = walkableCells.filter { (gx, gy) ->
+                distance(gridMin + gx * step, gridMin + gy * step, center, center) in 600f..1400f
+            }.take(4)
+            for ((gx, gy) in outerWalkable) {
+                val wx = gridMin + gx * step
+                val wy = gridMin + gy * step
+                addFloorTrace(
+                    FloorTrace(
+                        x = wx,
+                        y = wy,
+                        z = -2f,
+                        sizeX = 24f,
+                        sizeY = 24f,
+                        sizeZ = 2f,
+                        baseColor = Color(0xFF00E5FF),
+                        pulsePhase = (gx + gy) * 0.35f,
+                        pulseSpeed = 3f,
+                        minAlpha = 0.50f,
+                        maxAlpha = 0.95f
+                    )
+                )
             }
         }
 
@@ -2841,31 +3717,31 @@ class ArenaManager(
         overclockConduits.clear()
         laserFences.clear()
         bountyBeacons.clear()
-
-        // Place Holographic Extraction Beacon at North Plaza Terminal (1900f, 450f, Z=0f)
-        val padX = 1900f
-        val padY = 450f
-        val newElevator = ElevatorPadVoxelActor(
-            posX = padX,
-            posY = padY,
-            posZ = 0f,
-            isActive = isElevatorOnline.value,
-            onStepOnElevator = ::ascendToNextFloor
-        )
-        elevatorPad = newElevator
-        runCatching { actorManager.add(newElevator) }
+        gunDrops.clear()
 
         val occupied = mutableSetOf<Pair<Float, Float>>()
-        occupied.add(Pair(padX, padY))
 
-        // Helper to pick candidates with minimum separation distance
+        val s = 100f
+        val gm = 100f
+        fun snapToWalkable(x: Float, y: Float, avoidOccupied: Boolean = false): Pair<Float, Float> {
+            val walkable = walkableCells.toList()
+            if (walkable.isEmpty()) return Pair(3100f, 3100f)
+            val pool = if (avoidOccupied) walkable.filter { (gx, gy) -> Pair(gm + gx * s, gm + gy * s) !in occupied } else walkable
+            val validPool = if (pool.isNotEmpty()) pool else walkable
+            val nearest = validPool.minByOrNull { distance(x, y, gm + it.first * s, gm + it.second * s) }
+            return if (nearest != null) Pair(gm + nearest.first * s, gm + nearest.second * s) else Pair(3100f, 3100f)
+        }
+
+        // Helper to pick candidates with minimum separation distance and anti-clumping spatial dispersion
         fun pickSpacedCandidates(
             candidates: List<Pair<Float, Float>>,
             count: Int,
             minSeparation: Float
         ): List<Pair<Float, Float>> {
             val selected = mutableListOf<Pair<Float, Float>>()
-            for (c in candidates) {
+            // Shuffle candidates deterministically based on activeWorldSeed
+            val randomizedCandidates = candidates.shuffled(Random(activeWorldSeed.value xor 0x5A5A5A5AL))
+            for (c in randomizedCandidates) {
                 if (selected.size >= count) break
                 val tooClose = occupied.any { distance(c.first, c.second, it.first, it.second) < minSeparation } ||
                         selected.any { distance(c.first, c.second, it.first, it.second) < minSeparation }
@@ -2874,44 +3750,106 @@ class ArenaManager(
                     occupied.add(c)
                 }
             }
+            // If primary spacing was too strict to reach count, do a second relaxed pass (75% separation)
+            if (selected.size < count) {
+                val relaxed = minSeparation * 0.75f
+                for (c in randomizedCandidates) {
+                    if (selected.size >= count) break
+                    if (c in selected) continue
+                    val tooClose = occupied.any { distance(c.first, c.second, it.first, it.second) < relaxed } ||
+                            selected.any { distance(c.first, c.second, it.first, it.second) < relaxed }
+                    if (!tooClose) {
+                        selected.add(c)
+                        occupied.add(c)
+                    }
+                }
+            }
             return selected
         }
 
-        // 1. Procedural Server Racks (14 racks)
-        val sortedRacks = candidateRacks.sortedByDescending { (x, y) -> perlinNoise.noise2D(x * 0.01f, y * 0.01f) }
-        val chosenRacks = pickSpacedCandidates(sortedRacks, count = 14, minSeparation = 100f)
+        // Attach Extraction Elevator pad to the furthest walkable tile from center
+        val furthestCell = walkableCells.maxByOrNull { (gx, gy) ->
+            val wx = gm + gx * s
+            val wy = gm + gy * s
+            distance(wx, wy, 3100f, 3100f)
+        } ?: Pair(30, 30)
+        val padPos = Pair(gm + furthestCell.first * s, gm + furthestCell.second * s)
+        val newElevator = ElevatorPadVoxelActor(
+            posX = padPos.first,
+            posY = padPos.second,
+            posZ = 0f,
+            isActive = isElevatorOnline.value,
+            onStepOnElevator = ::ascendToNextFloor
+        )
+        elevatorPad = newElevator
+        runCatching { actorManager.add(newElevator) }
+        occupied.add(padPos)
+
+        val gardenIsland = proceduralIslands.firstOrNull { it.districtIndex == 0 } ?: proceduralIslands[0]
+        val citadelIsland = proceduralIslands.firstOrNull { it.districtIndex == 1 } ?: proceduralIslands[1 % proceduralIslands.size]
+        val industrialIsland = proceduralIslands.firstOrNull { it.districtIndex == 2 } ?: proceduralIslands[2 % proceduralIslands.size]
+        val scrapyardIsland = proceduralIslands.firstOrNull { it.districtIndex == 3 } ?: proceduralIslands[3 % proceduralIslands.size]
+
+        // 1. Procedural Server Racks (36 racks) - Server Citadel Island & Flanks
+        val chosenRacks = pickSpacedCandidates(candidateRacks, count = 36, minSeparation = 130f)
         serverRacks.addAll(chosenRacks.map { (x, y) -> ServerRackVoxelActor(x, y, posZ = 0f) })
 
-        // 2. Procedural Trees (14 trees)
-        val sortedTrees = candidateTrees.sortedByDescending { (x, y) -> perlinNoise.noise2D(y * 0.01f, x * 0.01f) }
-        val chosenTrees = pickSpacedCandidates(sortedTrees, count = 14, minSeparation = 90f)
+        // 2. Procedural Trees (36 trees) - Cyber-Garden Grove Island & Flanks
+        val chosenTrees = pickSpacedCandidates(candidateTrees, count = 36, minSeparation = 130f)
         trees.addAll(chosenTrees.map { (x, y) -> TreeVoxelActor(x, y, posZ = 0f) })
 
-        // 3. Procedural Crates (18 crates)
-        val sortedCrates = candidateCrates.sortedByDescending { (x, y) -> perlinNoise.fbm2D(x * 0.005f, y * 0.005f) }
-        val chosenCrates = pickSpacedCandidates(sortedCrates, count = 18, minSeparation = 65f)
-        crates.addAll(chosenCrates.mapIndexed { idx, (x, y) -> CrateVoxelActor(x, y, posZ = 0f, containsTriviaShard = (idx < 6)) })
+        // 3. High-Tier Crate Cache at Cyber-Garden Island & Procedural Crates
+        val gardenCachePositions = listOf(
+            Pair(gardenIsland.centerX - 60f, gardenIsland.centerY),
+            Pair(gardenIsland.centerX + 60f, gardenIsland.centerY),
+            Pair(gardenIsland.centerX, gardenIsland.centerY + 60f)
+        )
+        val gardenCrates = gardenCachePositions.map { snapToWalkable(it.first, it.second, avoidOccupied = true) }
+        gardenCrates.forEach { p ->
+            occupied.add(p)
+            crates.add(CrateVoxelActor(p.first, p.second, posZ = 0f, containsTriviaShard = true))
+        }
 
-        // 4. Procedural Explosive Byte Barrels (14 barrels)
-        val sortedBarrels = candidateBarrels.sortedByDescending { (x, y) -> perlinNoise.noise2D(x * 0.02f, y * 0.02f) }
-        val chosenBarrels = pickSpacedCandidates(sortedBarrels, count = 14, minSeparation = 120f)
+        // Data Vault Bunker on Citadel Island: 4 clustered server racks and 4 Trivia Shard crates
+        val citadelVaultCrates = listOf(
+            Pair(citadelIsland.centerX - 50f, citadelIsland.centerY - 50f),
+            Pair(citadelIsland.centerX + 50f, citadelIsland.centerY - 50f),
+            Pair(citadelIsland.centerX - 50f, citadelIsland.centerY + 50f),
+            Pair(citadelIsland.centerX + 50f, citadelIsland.centerY + 50f)
+        ).map { snapToWalkable(it.first, it.second, avoidOccupied = true) }
+        citadelVaultCrates.forEach { p ->
+            occupied.add(p)
+            crates.add(CrateVoxelActor(p.first, p.second, posZ = 0f, containsTriviaShard = true))
+        }
+
+        val chosenCrates = pickSpacedCandidates(candidateCrates, count = 42, minSeparation = 100f)
+        crates.addAll(chosenCrates.mapIndexed { idx, (x, y) -> CrateVoxelActor(x, y, posZ = 0f, containsTriviaShard = (idx < 14)) })
+
+        // 4. Procedural Explosive Byte Barrels (32 barrels) - Scrapyard Refinery & Flanks
+        val chosenBarrels = pickSpacedCandidates(candidateBarrels, count = 32, minSeparation = 120f)
         explosiveBarrels.addAll(chosenBarrels.map { (x, y) -> ExplosiveBarrelVoxelActor(x, y, posZ = 0f) })
 
-        // 5. Central Defensive Barricades & Procedural Tech Barricades
-        val centerBarricades = listOf(
-            TechBarricadeActor(1900f, 1480f, posZ = 0f, isHorizontal = true),
-            TechBarricadeActor(1900f, 2320f, posZ = 0f, isHorizontal = true),
-            TechBarricadeActor(1480f, 1900f, posZ = 0f, isHorizontal = false),
-            TechBarricadeActor(2320f, 1900f, posZ = 0f, isHorizontal = false)
+        // 5. Central Defensive Barricades & Procedural Tech Barricades around center (3100, 3100)
+        val rawCenterBarricades = listOf(
+            Pair(3100f, 2720f) to true,
+            Pair(3100f, 3480f) to true,
+            Pair(2720f, 3100f) to false,
+            Pair(3480f, 3100f) to false
         )
+        val centerBarricades = rawCenterBarricades.mapNotNull { (pos, isH) ->
+            val p = snapToWalkable(pos.first, pos.second, avoidOccupied = true)
+            if (isPointWalkable(p.first, p.second)) {
+                occupied.add(p)
+                TechBarricadeActor(p.first, p.second, posZ = 0f, isHorizontal = isH)
+            } else null
+        }
         techBarricades.addAll(centerBarricades)
-        centerBarricades.forEach { occupied.add(Pair(it.posX, it.posY)) }
 
         val sortedBarricades = candidateBarricades.sortedByDescending { (x, y) -> perlinNoise.noise2D(y * 0.015f, x * 0.015f) }
-        val chosenBarricades = pickSpacedCandidates(sortedBarricades, count = 8, minSeparation = 100f).toMutableList()
-        if (chosenBarricades.size < 8) {
+        val chosenBarricades = pickSpacedCandidates(sortedBarricades, count = 24, minSeparation = 90f).toMutableList()
+        if (chosenBarricades.size < 24) {
             for (cand in sortedBarricades) {
-                if (chosenBarricades.size >= 8) break
+                if (chosenBarricades.size >= 24) break
                 if (cand !in chosenBarricades && cand !in occupied) {
                     chosenBarricades.add(cand)
                     occupied.add(cand)
@@ -2922,59 +3860,153 @@ class ArenaManager(
             TechBarricadeActor(x, y, posZ = 0f, isHorizontal = (idx % 2 == 0))
         })
 
-        val s = 100f
-        val gm = 100f
-        fun snapToWalkable(x: Float, y: Float): Pair<Float, Float> {
-            if (isPointWalkable(x, y)) return Pair(x, y)
-            val walkable = walkableCells.toList()
-            if (walkable.isEmpty()) return Pair(1900f, 1900f)
-            val nearest = walkable.minByOrNull { distance(x, y, gm + it.first * s, gm + it.second * s) }
-            return if (nearest != null) Pair(gm + nearest.first * s, gm + nearest.second * s) else Pair(1900f, 1900f)
-        }
-
-        // 6. Data Relay Towers (3 towers in outer districts)
-        val towerPositions = listOf(
-            Pair(1500f, 850f),
-            Pair(1900f, 650f),
-            Pair(2300f, 850f)
-        )
-        dataRelayTowers.addAll(towerPositions.map { (x, y) ->
-            val p = snapToWalkable(x, y)
+        // 6. Data Relay Towers (4 towers across districts)
+        val citadelTowerPos = snapToWalkable(citadelIsland.centerX, citadelIsland.centerY, avoidOccupied = true)
+        val gardenTowerPos = snapToWalkable(gardenIsland.centerX, gardenIsland.centerY, avoidOccupied = true)
+        val industrialTowerPos = snapToWalkable(industrialIsland.centerX, industrialIsland.centerY, avoidOccupied = true)
+        val centerTowerPos = snapToWalkable(3100f, 2550f, avoidOccupied = true)
+        val towerPositions = listOf(citadelTowerPos, gardenTowerPos, industrialTowerPos, centerTowerPos)
+        dataRelayTowers.addAll(towerPositions.map { p ->
+            occupied.add(p)
             DataRelayTowerActor(p.first, p.second, posZ = 0f)
         })
 
-        // 7. Overclock Power Conduits (1 in each district quadrant)
-        val conduitPositions = listOf(
-            Pair(1700f, 950f) to PowerUpType.SPEED_MAGNET,
-            Pair(2650f, 1900f) to PowerUpType.OVERCHARGE_INVINCIBLE,
-            Pair(2100f, 2850f) to PowerUpType.FREEZE_SHIELD,
-            Pair(1150f, 1900f) to PowerUpType.MEGA_FRENZY_NUKE
+        // 7. Overclock Power Conduits (1 on each themed island)
+        val conduitPlacements = listOf(
+            gardenIsland to PowerUpType.MEGA_FRENZY_NUKE,
+            citadelIsland to PowerUpType.OVERCHARGE_INVINCIBLE,
+            industrialIsland to PowerUpType.SPEED_MAGNET,
+            scrapyardIsland to PowerUpType.FREEZE_SHIELD
         )
-        overclockConduits.addAll(conduitPositions.map { (pos, pType) ->
-            val p = snapToWalkable(pos.first, pos.second)
+        overclockConduits.addAll(conduitPlacements.map { (island, pType) ->
+            val p = snapToWalkable(island.centerX + 70f, island.centerY - 50f, avoidOccupied = true)
+            occupied.add(p)
             OverclockConduitVoxelActor(p.first, p.second, posZ = 0f, powerUpType = pType)
         })
 
-        // 8. Dynamic Laser Sweep Fences across highway choke points
-        val newFences = listOf(
-            LaserFenceVoxelActor(1800f, 1420f, 2000f, 1420f, posZ = 0f, onDurationMs = 4000, offDurationMs = 2000),
-            LaserFenceVoxelActor(1800f, 2380f, 2000f, 2380f, posZ = 0f, onDurationMs = 4000, offDurationMs = 2000),
-            LaserFenceVoxelActor(2380f, 1800f, 2380f, 2000f, posZ = 0f, onDurationMs = 4000, offDurationMs = 2000),
-            LaserFenceVoxelActor(1420f, 1800f, 1420f, 2000f, posZ = 0f, onDurationMs = 4000, offDurationMs = 2000)
+        // 8. Dynamic Laser Barricades (Four 360f-wide Central Plaza Gates + Bridge Choke Barriers)
+        // Guarding the 4 cardinal approaches to the Central CPU Hub (100% within the r <= 380f plaza)
+        val cardinalLaserGates = listOf(
+            LaserFenceVoxelActor(2920f, 2780f, 3280f, 2780f, posZ = 0f, onDurationMs = 3800, offDurationMs = 2200), // North Gate (360f wide)
+            LaserFenceVoxelActor(2920f, 3420f, 3280f, 3420f, posZ = 0f, onDurationMs = 3800, offDurationMs = 2200), // South Gate (360f wide)
+            LaserFenceVoxelActor(3420f, 2920f, 3420f, 3280f, posZ = 0f, onDurationMs = 3800, offDurationMs = 2200), // East Gate (360f wide)
+            LaserFenceVoxelActor(2780f, 2920f, 2780f, 3280f, posZ = 0f, onDurationMs = 3800, offDurationMs = 2200)  // West Gate (360f wide)
         )
-        laserFences.addAll(newFences)
+        cardinalLaserGates.forEach { fence ->
+            if (isPointWalkable(fence.x1, fence.y1) && isPointWalkable(fence.x2, fence.y2)) {
+                laserFences.add(fence)
+                // Flank each pylon with protective Tech Barricade blast walls
+                val isHorizontal = (fence.y1 == fence.y2)
+                if (isHorizontal) {
+                    val pLeft = snapToWalkable(fence.x1 - 35f, fence.y1, avoidOccupied = true)
+                    val pRight = snapToWalkable(fence.x2 + 35f, fence.y2, avoidOccupied = true)
+                    if (isPointWalkable(pLeft.first, pLeft.second)) {
+                        occupied.add(pLeft)
+                        techBarricades.add(TechBarricadeActor(pLeft.first, pLeft.second, posZ = 0f, isHorizontal = false))
+                    }
+                    if (isPointWalkable(pRight.first, pRight.second)) {
+                        occupied.add(pRight)
+                        techBarricades.add(TechBarricadeActor(pRight.first, pRight.second, posZ = 0f, isHorizontal = false))
+                    }
+                } else {
+                    val pTop = snapToWalkable(fence.x1, fence.y1 - 35f, avoidOccupied = true)
+                    val pBottom = snapToWalkable(fence.x2, fence.y2 + 35f, avoidOccupied = true)
+                    if (isPointWalkable(pTop.first, pTop.second)) {
+                        occupied.add(pTop)
+                        techBarricades.add(TechBarricadeActor(pTop.first, pTop.second, posZ = 0f, isHorizontal = true))
+                    }
+                    if (isPointWalkable(pBottom.first, pBottom.second)) {
+                        occupied.add(pBottom)
+                        techBarricades.add(TechBarricadeActor(pBottom.first, pBottom.second, posZ = 0f, isHorizontal = true))
+                    }
+                }
+            }
+        }
 
-        // 9. District Bounty Beacons (1 in each district)
-        val newBeacons = listOf(
-            BountyBeaconVoxelActor(1900f, 900f, posZ = 0f, districtName = "NORTH SERVER FARM", targetKills = 8),
-            BountyBeaconVoxelActor(2900f, 1900f, posZ = 0f, districtName = "EAST SUBSTATION", targetKills = 8),
-            BountyBeaconVoxelActor(1900f, 2900f, posZ = 0f, districtName = "SOUTH QUARANTINE", targetKills = 8),
-            BountyBeaconVoxelActor(900f, 1900f, posZ = 0f, districtName = "WEST CYBER-GARDEN", targetKills = 8)
+        // Highway Bridge Choke Point Laser Gates across main causeways
+        val bridgeLaserCandidates = listOf(
+            LaserFenceVoxelActor(3020f, 2180f, 3180f, 2180f, posZ = 0f, onDurationMs = 3500, offDurationMs = 2500),
+            LaserFenceVoxelActor(3020f, 4020f, 3180f, 4020f, posZ = 0f, onDurationMs = 3500, offDurationMs = 2500),
+            LaserFenceVoxelActor(4020f, 3020f, 4020f, 3180f, posZ = 0f, onDurationMs = 3500, offDurationMs = 2500),
+            LaserFenceVoxelActor(2180f, 3020f, 2180f, 3180f, posZ = 0f, onDurationMs = 3500, offDurationMs = 2500)
         )
-        bountyBeacons.addAll(newBeacons.map { beacon ->
-            val p = snapToWalkable(beacon.posX, beacon.posY)
-            BountyBeaconVoxelActor(p.first, p.second, posZ = 0f, districtName = beacon.districtName, targetKills = beacon.targetKills)
+        bridgeLaserCandidates.forEach { fence ->
+            if (isPointWalkable(fence.x1, fence.y1) && isPointWalkable(fence.x2, fence.y2)) {
+                laserFences.add(fence)
+            }
+        }
+
+        // 9. District Bounty Beacons (1 in each themed island)
+        val beaconPlacements = listOf(
+            gardenIsland to "CYBER-GARDEN GROVE",
+            citadelIsland to "QUANTUM SERVER CITADEL",
+            industrialIsland to "SOUTH INDUSTRIAL DEPOT",
+            scrapyardIsland to "SCRAPYARD REFINERY"
+        )
+        bountyBeacons.addAll(beaconPlacements.map { (island, name) ->
+            val p = snapToWalkable(island.centerX - 70f, island.centerY + 50f, avoidOccupied = true)
+            occupied.add(p)
+            BountyBeaconVoxelActor(p.first, p.second, posZ = 0f, districtName = name, targetKills = 8)
         })
+
+        // 10. Guaranteed Armory Cache Depots with Weapon Drops (Heavy Railgun & Triple Spread)
+        val railgunPos = snapToWalkable(industrialIsland.centerX - 40f, industrialIsland.centerY - 40f, avoidOccupied = true)
+        occupied.add(railgunPos)
+        val railgun = GunDropVoxelActor(railgunPos.first, railgunPos.second, posZ = 0f, weaponType = WeaponType.HEAVY_RAILGUN)
+        gunDrops.add(railgun)
+
+        val scatterPos = snapToWalkable(scrapyardIsland.centerX + 40f, scrapyardIsland.centerY + 40f, avoidOccupied = true)
+        occupied.add(scatterPos)
+        val scatterLaser = GunDropVoxelActor(scatterPos.first, scatterPos.second, posZ = 0f, weaponType = WeaponType.TRIPLE_SPREAD)
+        gunDrops.add(scatterLaser)
+
+        // 11. Locked Security Vaults (Expanded fortified tech compounds with wide laser barricades)
+        val vault1Pos = snapToWalkable(gardenIsland.centerX + 180f, gardenIsland.centerY - 180f, avoidOccupied = true)
+        if (isPointWalkable(vault1Pos.first, vault1Pos.second)) {
+            occupied.add(vault1Pos)
+            val vLeft = snapToWalkable(vault1Pos.first - 70f, vault1Pos.second, avoidOccupied = true)
+            val vRight = snapToWalkable(vault1Pos.first + 70f, vault1Pos.second, avoidOccupied = true)
+            val vBack = snapToWalkable(vault1Pos.first, vault1Pos.second - 70f, avoidOccupied = true)
+            if (isPointWalkable(vLeft.first, vLeft.second)) techBarricades.add(TechBarricadeActor(vLeft.first, vLeft.second, posZ = 0f, isHorizontal = false))
+            if (isPointWalkable(vRight.first, vRight.second)) techBarricades.add(TechBarricadeActor(vRight.first, vRight.second, posZ = 0f, isHorizontal = false))
+            if (isPointWalkable(vBack.first, vBack.second)) techBarricades.add(TechBarricadeActor(vBack.first, vBack.second, posZ = 0f, isHorizontal = true))
+
+            val crateP1 = snapToWalkable(vault1Pos.first - 25f, vault1Pos.second, avoidOccupied = true)
+            val crateP2 = snapToWalkable(vault1Pos.first + 25f, vault1Pos.second, avoidOccupied = true)
+            if (isPointWalkable(crateP1.first, crateP1.second)) crates.add(CrateVoxelActor(crateP1.first, crateP1.second, posZ = 0f, containsTriviaShard = true))
+            if (isPointWalkable(crateP2.first, crateP2.second)) crates.add(CrateVoxelActor(crateP2.first, crateP2.second, posZ = 0f, containsTriviaShard = true))
+
+            val pGate1 = snapToWalkable(vault1Pos.first - 65f, vault1Pos.second + 70f, avoidOccupied = false)
+            val pGate2 = snapToWalkable(vault1Pos.first + 65f, vault1Pos.second + 70f, avoidOccupied = false)
+            if (isPointWalkable(pGate1.first, pGate1.second) && isPointWalkable(pGate2.first, pGate2.second)) {
+                laserFences.add(LaserFenceVoxelActor(pGate1.first, pGate1.second, pGate2.first, pGate2.second, posZ = 0f, onDurationMs = 3200, offDurationMs = 2400))
+            }
+        }
+
+        val vault2Pos = snapToWalkable(scrapyardIsland.centerX - 180f, scrapyardIsland.centerY + 180f, avoidOccupied = true)
+        if (isPointWalkable(vault2Pos.first, vault2Pos.second)) {
+            occupied.add(vault2Pos)
+            val vLeft = snapToWalkable(vault2Pos.first - 70f, vault2Pos.second, avoidOccupied = true)
+            val vRight = snapToWalkable(vault2Pos.first + 70f, vault2Pos.second, avoidOccupied = true)
+            val vBack = snapToWalkable(vault2Pos.first, vault2Pos.second + 70f, avoidOccupied = true)
+            if (isPointWalkable(vLeft.first, vLeft.second)) techBarricades.add(TechBarricadeActor(vLeft.first, vLeft.second, posZ = 0f, isHorizontal = false))
+            if (isPointWalkable(vRight.first, vRight.second)) techBarricades.add(TechBarricadeActor(vRight.first, vRight.second, posZ = 0f, isHorizontal = false))
+            if (isPointWalkable(vBack.first, vBack.second)) techBarricades.add(TechBarricadeActor(vBack.first, vBack.second, posZ = 0f, isHorizontal = true))
+
+            val crateP1 = snapToWalkable(vault2Pos.first - 25f, vault2Pos.second, avoidOccupied = true)
+            val crateP2 = snapToWalkable(vault2Pos.first + 25f, vault2Pos.second, avoidOccupied = true)
+            if (isPointWalkable(crateP1.first, crateP1.second)) crates.add(CrateVoxelActor(crateP1.first, crateP1.second, posZ = 0f, containsTriviaShard = true))
+            if (isPointWalkable(crateP2.first, crateP2.second)) crates.add(CrateVoxelActor(crateP2.first, crateP2.second, posZ = 0f, containsTriviaShard = true))
+
+            val pGate1 = snapToWalkable(vault2Pos.first - 65f, vault2Pos.second - 70f, avoidOccupied = false)
+            val pGate2 = snapToWalkable(vault2Pos.first + 65f, vault2Pos.second - 70f, avoidOccupied = false)
+            if (isPointWalkable(pGate1.first, pGate1.second) && isPointWalkable(pGate2.first, pGate2.second)) {
+                laserFences.add(LaserFenceVoxelActor(pGate1.first, pGate1.second, pGate2.first, pGate2.second, posZ = 0f, onDurationMs = 3200, offDurationMs = 2400))
+            }
+        }
+
+        cachedWalkableList = walkableCells.toList()
+        bakeChunkStaticProps()
 
         // Register actors with actorManager
         runCatching {
@@ -2987,11 +4019,58 @@ class ArenaManager(
             actorManager.add(overclockConduits)
             actorManager.add(laserFences)
             actorManager.add(bountyBeacons)
+            actorManager.add(gunDrops)
         }
     }
 
     fun handleGamepadButton(button: GamepadButton) {
+        val isNavButton = when (button) {
+            GamepadButton.DPAD_UP, GamepadButton.DPAD_DOWN,
+            GamepadButton.DPAD_LEFT, GamepadButton.DPAD_RIGHT,
+            GamepadButton.LEFT_SHOULDER, GamepadButton.RIGHT_SHOULDER -> true
+            else -> false
+        }
+        if (actionCooldownMs > 0 && !isNavButton) return
+
         when (_sessionState.value) {
+            GameSessionState.STARTUP -> {
+                when (button) {
+                    GamepadButton.DPAD_UP -> {
+                        if (!_isStartupLeaderboardVisible.value) {
+                            moveStartupMenuUp()
+                            soundPlayer.playSfx(SoundEffect.LASER_PEW)
+                        }
+                    }
+                    GamepadButton.DPAD_DOWN -> {
+                        if (!_isStartupLeaderboardVisible.value) {
+                            moveStartupMenuDown()
+                            soundPlayer.playSfx(SoundEffect.LASER_PEW)
+                        }
+                    }
+                    GamepadButton.RIGHT_TRIGGER, GamepadButton.SOUTH, GamepadButton.START -> {
+                        actionCooldownMs = 220
+                        confirmStartupMenuSelection()
+                    }
+                    GamepadButton.EAST -> {
+                        if (_isStartupLeaderboardVisible.value) {
+                            actionCooldownMs = 220
+                            closeStartupLeaderboard()
+                            soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+                        }
+                    }
+                    GamepadButton.WEST -> {
+                        actionCooldownMs = 220
+                        openStartupBriefing()
+                        soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+                    }
+                    GamepadButton.NORTH -> {
+                        actionCooldownMs = 220
+                        toggleStartupLeaderboard()
+                        soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+                    }
+                    else -> {}
+                }
+            }
             GameSessionState.ATTRACT -> {
                 when (button) {
                     GamepadButton.WEST -> selectArchetype(PlayerArchetype.CYBER_CODER)
@@ -3004,7 +4083,10 @@ class ArenaManager(
             }
             GameSessionState.BRIEFING -> {
                 when (button) {
-                    GamepadButton.START, GamepadButton.SOUTH, GamepadButton.EAST -> dismissBriefing()
+                    GamepadButton.START, GamepadButton.SOUTH, GamepadButton.EAST -> {
+                        actionCooldownMs = 220
+                        dismissBriefing()
+                    }
                     GamepadButton.DPAD_RIGHT, GamepadButton.RIGHT_SHOULDER -> nextBriefingSlide()
                     GamepadButton.DPAD_LEFT, GamepadButton.LEFT_SHOULDER -> prevBriefingSlide()
                     else -> {}
@@ -3021,7 +4103,7 @@ class ArenaManager(
                     return
                 }
 
-                if (_triviaLockoutRemainingMs.value > 0) return
+                if (_triviaLockoutRemainingMs.value > 0 || _triviaRevealedAnswerIndex.value != null) return
 
                 when (button) {
                     GamepadButton.SOUTH -> submitTriviaAnswer(0)
@@ -3033,7 +4115,40 @@ class ArenaManager(
             }
             GameSessionState.PLAYING -> {
                 when (button) {
-                    GamepadButton.START, GamepadButton.SELECT -> startBriefing(isPausedFromPlaying = true)
+                    GamepadButton.START -> {
+                        actionCooldownMs = 250
+                        pauseGame()
+                    }
+                    GamepadButton.SELECT -> {
+                        actionCooldownMs = 250
+                        startBriefing(isPausedFromPlaying = true)
+                    }
+                    GamepadButton.LEFT_TRIGGER -> {
+                        triggerUltimateAbility()
+                    }
+                    else -> {}
+                }
+            }
+            GameSessionState.PAUSED -> {
+                when (button) {
+                    GamepadButton.START, GamepadButton.SOUTH, GamepadButton.RIGHT_TRIGGER -> {
+                        actionCooldownMs = 250
+                        resumeGame()
+                    }
+                    GamepadButton.EAST, GamepadButton.SELECT -> {
+                        actionCooldownMs = 250
+                        quitToStartup()
+                    }
+                    else -> {}
+                }
+            }
+            GameSessionState.ROUND_OVER -> {
+                if (roundOverInputCooldownMs > 0) return
+                when (button) {
+                    GamepadButton.SOUTH, GamepadButton.RIGHT_TRIGGER, GamepadButton.START -> {
+                        actionCooldownMs = 250
+                        openStartupLeaderboard()
+                    }
                     else -> {}
                 }
             }
@@ -3047,9 +4162,9 @@ class ArenaManager(
         val gridMin = 100f
         val walkableList = walkableCells.toList()
         for (i in 0 until count) {
-            val cell = if (walkableList.isNotEmpty()) walkableList.random() else Pair(18, 18)
-            val gx = (gridMin + cell.first * step + Random.nextInt(-35, 35)).coerceIn(120f, 3680f)
-            val gy = (gridMin + cell.second * step + Random.nextInt(-35, 35)).coerceIn(120f, 3680f)
+            val cell = if (walkableList.isNotEmpty()) walkableList.random() else Pair(30, 30)
+            val gx = (gridMin + cell.first * step + Random.nextInt(-35, 35)).coerceIn(120f, 6080f)
+            val gy = (gridMin + cell.second * step + Random.nextInt(-35, 35)).coerceIn(120f, 6080f)
             val gz = cellHeights[cell] ?: 0f
             newGems.add(GemVoxelActor(gx, gy, posZ = gz))
         }
@@ -3061,14 +4176,32 @@ class ArenaManager(
         val selectedType = type ?: selectProgressiveBugType()
         val step = 100f
         val gridMin = 100f
-        val walkableList = walkableCells.filter { (gx, gy) ->
-            val wx = gridMin + gx * step
-            val wy = gridMin + gy * step
-            distance(player.posX, player.posY, wx, wy) > 400f
+        val walkableList = if (cachedWalkableList.isNotEmpty()) cachedWalkableList else walkableCells.toList().also { cachedWalkableList = it }
+        var chosenCell: Pair<Int, Int>? = null
+        val px = player.posX
+        val py = player.posY
+        val wantTactical = Random.nextFloat() < 0.75f
+        if (walkableList.isNotEmpty()) {
+            for (attempt in 0 until 14) {
+                val candidate = walkableList.random()
+                val wx = gridMin + candidate.first * step
+                val wy = gridMin + candidate.second * step
+                val d = distance(px, py, wx, wy)
+                if (wantTactical && d in 420f..1150f) {
+                    chosenCell = candidate
+                    break
+                } else if (!wantTactical && d > 400f) {
+                    chosenCell = candidate
+                    break
+                } else if (chosenCell == null && d > 400f) {
+                    chosenCell = candidate
+                }
+            }
         }
-        val cell = if (walkableList.isNotEmpty()) walkableList.random() else Pair(5, 5)
-        val bx = (gridMin + cell.first * step + Random.nextInt(-25, 25)).coerceIn(120f, 3680f)
-        val by = (gridMin + cell.second * step + Random.nextInt(-25, 25)).coerceIn(120f, 3680f)
+        val cell = chosenCell ?: if (walkableList.isNotEmpty()) walkableList.random() else Pair(30, 30)
+
+        val bx = (gridMin + cell.first * step + Random.nextInt(-25, 25)).coerceIn(120f, 6080f)
+        val by = (gridMin + cell.second * step + Random.nextInt(-25, 25)).coerceIn(120f, 6080f)
         val bz = cellHeights[cell] ?: 0f
         val bug = BugHazardActor(bx, by, posZ = bz, bugType = selectedType)
         bug.canMoveTo = ::isPointWalkable
@@ -3084,8 +4217,8 @@ class ArenaManager(
 
     private fun emitKotlinCrestCuboids(time: Float): List<VoxelCuboid> {
         val list = mutableListOf<VoxelCuboid>()
-        val cx = 1900f
-        val cy = 1900f
+        val cx = 3100f
+        val cy = 3100f
         val hoverZ = 32f + sin(time * 3f) * 4f
         val pulse = (sin(time * 4f) * 0.5f + 0.5f)
         val alpha = 0.80f + 0.20f * pulse
@@ -3123,175 +4256,186 @@ class ArenaManager(
     fun emitVoxelCuboids(): List<VoxelCuboid> = getAllVoxelCuboids()
 
     fun getAllVoxelCuboids(): List<VoxelCuboid> {
-        val cuboids = mutableListOf<VoxelCuboid>()
+        cachedVisibleFloor.clear()
+        cachedVisibleDynamic.clear()
+        cachedResultList.clear()
 
-        // 1. Procedural Base Floor Tiles
-        cuboids.addAll(proceduralFloorTiles)
-
-        // 2. Pre-baked Floor Traces (Micro-biomes, Highways, Ring Concourse)
-        for (i in proceduralFloorTraces.indices) {
-            cuboids.add(proceduralFloorTraces[i].cachedCuboid)
+        // Lazy-populate chunks if floor tiles exist but chunks were not populated
+        if (arenaChunks.all { it.floorCuboids.isEmpty() } && proceduralFloorTiles.isNotEmpty()) {
+            for (tile in proceduralFloorTiles) {
+                getChunk(tile.x, tile.y)?.floorCuboids?.add(tile)
+            }
+            for (trace in proceduralFloorTraces) {
+                getChunk(trace.x, trace.y)?.floorCuboids?.add(trace.cachedCuboid)
+            }
+            bakeChunkStaticProps()
         }
 
-        // 3. Floating Holographic Kotlin "K" Voxel Crest at Central CPU Core Plaza (1900f, 1900f)
-        cuboids.addAll(emitKotlinCrestCuboids(arenaPulseTime))
+        // 1. Chunks (Floor tiles, Traces, and Pre-baked Static Props)
+        for (i in arenaChunks.indices) {
+            val chunk = arenaChunks[i]
+            if (isChunkInViewport(chunk)) {
+                cachedVisibleFloor.addAll(chunk.floorCuboids)
+                cachedVisibleDynamic.addAll(chunk.staticPropCuboids)
+            }
+        }
 
-        // 4. Procedural Boundary Walls
-        cuboids.addAll(proceduralWalls)
+        // 2. Central CPU Core Kotlin "K" Voxel Crest (at 3100, 3100)
+        if (isInView(3100f, 3100f, 0f, 120f)) {
+            cachedVisibleDynamic.addAll(emitKotlinCrestCuboids(arenaPulseTime))
+        }
 
-        // Holographic Elevator Extraction Pad
-        elevatorPad?.let { cuboids.addAll(it.emitVoxelCuboids()) }
+        // 3. Holographic Elevator Extraction Pad
+        elevatorPad?.let { pad ->
+            if (isInView(pad.posX, pad.posY, pad.posZ, 120f)) {
+                cachedVisibleDynamic.addAll(pad.emitVoxelCuboids())
+            }
+        }
 
-        // 5. Data Relay Towers
-        dataRelayTowers.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
+        // 4. Destructible Crates
+        for (i in crates.indices) {
+            val crate = crates[i]
+            if (!crate.isDestroyed && isInView(crate.posX, crate.posY, crate.posZ, 60f)) {
+                cachedVisibleDynamic.addAll(crate.emitVoxelCuboids())
+            }
+        }
 
-        // 6. Tech Barricades
-        techBarricades.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
-
-        // 7. Server Racks
-        serverRacks.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
-
-        // 4. Voxel Trees
-        trees.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
-
-        // 5. Destructible Crates
-        crates.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
-
-        // Explosive Byte Barrels
-        explosiveBarrels.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
-
-        // Overclock Power Conduits
-        overclockConduits.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
-
-        // Dynamic Laser Sweep Fences
-        laserFences.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
-
-        // District Bounty Beacons
-        bountyBeacons.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
+        // 5. Explosive Byte Barrels
+        for (i in explosiveBarrels.indices) {
+            val barrel = explosiveBarrels[i]
+            if (!barrel.isDestroyed && !barrel.isDetonated && isInView(barrel.posX, barrel.posY, barrel.posZ, 60f)) {
+                cachedVisibleDynamic.addAll(barrel.emitVoxelCuboids())
+            }
+        }
 
         // 6. Dropped Trivia Shards & Gun Drops
-        triviaShards.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
-        gunDrops.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
+        for (i in triviaShards.indices) {
+            val shard = triviaShards[i]
+            if (!shard.isCollected && isInView(shard.posX, shard.posY, margin = 50f)) {
+                cachedVisibleDynamic.addAll(shard.emitVoxelCuboids())
+            }
+        }
+        for (i in gunDrops.indices) {
+            val drop = gunDrops[i]
+            if (!drop.isCollected && isInView(drop.posX, drop.posY, drop.posZ, 50f)) {
+                cachedVisibleDynamic.addAll(drop.emitVoxelCuboids())
+            }
+        }
 
         // 7. Gems
-        gems.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
+        for (i in gems.indices) {
+            val gem = gems[i]
+            if (isInView(gem.posX, gem.posY, gem.posZ, 50f)) {
+                cachedVisibleDynamic.addAll(gem.emitVoxelCuboids())
+            }
+        }
 
-        // 8. Turrets
-        turrets.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
+        // 8. Turrets & Decoys
+        for (i in turrets.indices) {
+            val turret = turrets[i]
+            if (isInView(turret.posX, turret.posY, margin = 70f)) {
+                cachedVisibleDynamic.addAll(turret.emitVoxelCuboids())
+            }
+        }
+        for (i in decoys.indices) {
+            val decoy = decoys[i]
+            if (isInView(decoy.posX, decoy.posY, margin = 70f)) {
+                cachedVisibleDynamic.addAll(decoy.emitVoxelCuboids())
+            }
+        }
 
         // 9. Companion Drone
-        drone?.let { cuboids.addAll(it.emitVoxelCuboids()) }
+        drone?.let { d ->
+            if (isInView(d.posX, d.posY, d.posZ, 60f)) {
+                cachedVisibleDynamic.addAll(d.emitVoxelCuboids())
+            }
+        }
 
         // 10. Bugs
-        bugs.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
+        for (i in bugs.indices) {
+            val bug = bugs[i]
+            if (bug.hp > 0 && isBugInView(bug, 60f)) {
+                cachedVisibleDynamic.addAll(bug.emitVoxelCuboids())
+            }
+        }
 
         // 11. Boss Titan
         boss?.let { b ->
-            if (!b.isDefeated) {
-                cuboids.addAll(b.emitVoxelCuboids())
+            if (!b.isDefeated && isBossInView(b, 140f)) {
+                cachedVisibleDynamic.addAll(b.emitVoxelCuboids())
             }
         }
 
         // 12. Projectiles
-        projectiles.forEach { cuboids.addAll(it.emitVoxelCuboids()) }
-
-        // 13. Shatter Debris Particles
-        val activeParticles = synchronized(debrisParticles) { debrisParticles.toList() }
-        activeParticles.forEach { p ->
-            val alpha = (p.lifeMs.toFloat() / p.maxLifeMs.toFloat()).coerceIn(0f, 1f)
-            cuboids.add(
-                VoxelCuboid(
-                    x = p.x,
-                    y = p.y,
-                    z = p.z,
-                    sizeX = p.size,
-                    sizeY = p.size,
-                    sizeZ = p.size,
-                    baseColor = p.color.copy(alpha = alpha)
-                )
-            )
-        }
-
-        // 14. Player
-        cuboids.addAll(player.emitVoxelCuboids())
-
-        val px = player.posX
-        val py = player.posY
-
-        // 15. Volumetric Cyber-Clouds along the Horizon Perimeter (masks chunk loading/unloading)
-        val cloudClusters = 28
-        val twoPi = 6.2831853f
-        for (i in 0 until cloudClusters) {
-            val angle = (i * twoPi / cloudClusters) + cloudAnimTime * (if (i % 2 == 0) 0.5f else -0.35f)
-            val rad = 1950f + sin(i * 1.6f + cloudAnimTime * 1.5f) * 160f
-            val cx = px + cos(angle) * rad
-            val cy = py + sin(angle) * rad
-            val cz = 14f + sin(i.toFloat() + cloudAnimTime) * 14f
-            val size = 95f + (i % 4) * 24f
-            val height = 28f + (i % 3) * 10f
-
-            val cloudColor = when (i % 3) {
-                0 -> Color(0x4400E5FF)
-                1 -> Color(0x55E0F7FA)
-                else -> Color(0x387C4DFF)
+        for (i in projectiles.indices) {
+            val proj = projectiles[i]
+            if (!proj.isDestroyed && isInView(proj.posX, proj.posY, margin = 50f)) {
+                cachedVisibleDynamic.addAll(proj.emitVoxelCuboids())
             }
-            cuboids.add(
-                VoxelCuboid(
-                    x = cx,
-                    y = cy,
-                    z = cz,
-                    sizeX = size,
-                    sizeY = size,
-                    sizeZ = height,
-                    baseColor = cloudColor
-                )
-            )
         }
 
-        // Cull cuboids outside camera visibility radius and apply distance-based cloud fog dissolve
-        // Scale distance inversely with zoom so zoomed-out view reveals the entire map
-        val viewScale = (0.52f / smoothZoom).coerceAtLeast(1.0f)
-        val maxDist = 2400f * viewScale
-        val fadeStart = 1800f * viewScale
-        val maxDistSq = maxDist * maxDist
-        val fadeStartSq = fadeStart * fadeStart
-
-        val visibleFloor = ArrayList<VoxelCuboid>(proceduralFloorTiles.size + proceduralFloorTraces.size)
-        val visibleDynamic = ArrayList<VoxelCuboid>(160)
-
-        for (i in cuboids.indices) {
-            val c = cuboids[i]
-            val dx = c.x - px
-            val dy = c.y - py
-            val distSq = dx * dx + dy * dy
-            if (distSq <= maxDistSq) {
-                if (c.isFloor) {
-                    visibleFloor.add(c)
-                } else {
-                    if (distSq > fadeStartSq) {
-                        val dist = sqrt(distSq)
-                        val fogFactor = ((maxDist - dist) / (maxDist - fadeStart)).coerceIn(0f, 1f)
-                        val newAlpha = c.baseColor.alpha * fogFactor
-                        visibleDynamic.add(
-                            c.copy(
-                                baseColor = c.baseColor.copy(alpha = newAlpha),
-                                topColor = c.topColor.copy(alpha = newAlpha),
-                                leftColor = c.leftColor.copy(alpha = newAlpha),
-                                rightColor = c.rightColor.copy(alpha = newAlpha)
-                            )
+        // 13. Shatter Debris Particles (direct indexed iteration, zero .toList() allocation)
+        synchronized(debrisParticles) {
+            for (i in debrisParticles.indices) {
+                val p = debrisParticles[i]
+                if (isInView(p.x, p.y, p.z, 40f)) {
+                    val alpha = (p.lifeMs.toFloat() / p.maxLifeMs.toFloat()).coerceIn(0f, 1f)
+                    cachedVisibleDynamic.add(
+                        VoxelCuboid(
+                            x = p.x,
+                            y = p.y,
+                            z = p.z,
+                            sizeX = p.size,
+                            sizeY = p.size,
+                            sizeZ = p.size,
+                            baseColor = p.color.copy(alpha = alpha)
                         )
-                    } else {
-                        visibleDynamic.add(c)
-                    }
+                    )
                 }
             }
         }
 
-        visibleDynamic.sortBy { it.depth }
-        val result = ArrayList<VoxelCuboid>(visibleFloor.size + visibleDynamic.size)
-        result.addAll(visibleFloor)
-        result.addAll(visibleDynamic)
-        return result
+        // 14. Player
+        cachedVisibleDynamic.addAll(player.emitVoxelCuboids())
+
+        // 15. Volumetric Cyber-Clouds along the Horizon Perimeter (only when intersecting viewport)
+        val cloudClusters = 36
+        val twoPi = 6.2831853f
+        val px = player.posX
+        val py = player.posY
+        for (i in 0 until cloudClusters) {
+            val angle = (i * twoPi / cloudClusters) + cloudAnimTime * (if (i % 2 == 0) 0.5f else -0.35f)
+            val rad = 3100f + sin(i * 1.6f + cloudAnimTime * 1.5f) * 220f
+            val cx = px + cos(angle) * rad
+            val cy = py + sin(angle) * rad
+            val cz = 14f + sin(i.toFloat() + cloudAnimTime) * 14f
+            val size = 110f + (i % 4) * 26f
+            val height = 28f + (i % 3) * 10f
+
+            if (isInView(cx, cy, cz, margin = size)) {
+                val cloudColor = when (i % 3) {
+                    0 -> Color(0x4400E5FF)
+                    1 -> Color(0x55E0F7FA)
+                    else -> Color(0x387C4DFF)
+                }
+                cachedVisibleDynamic.add(
+                    VoxelCuboid(
+                        x = cx,
+                        y = cy,
+                        z = cz,
+                        sizeX = size,
+                        sizeY = size,
+                        sizeZ = height,
+                        baseColor = cloudColor
+                    )
+                )
+            }
+        }
+
+        cachedVisibleDynamic.sortBy { it.depth }
+        cachedResultList.addAll(cachedVisibleFloor)
+        cachedResultList.addAll(cachedVisibleDynamic)
+        return cachedResultList
     }
 
     fun getPlayerPosition(): Pair<Float, Float> = Pair(player.posX, player.posY)
@@ -3304,5 +4448,15 @@ class ArenaManager(
 
     companion object {
         const val DEFAULT_ZOOM_MULTIPLIER = 1.95f
+
+        fun computeWorldSeed(handle: String, floor: Int = 1): Long {
+            val clean = handle.trim().ifBlank { "OPERATOR" }
+            var hash = -0x340d631b7bdddcdbL // 0xcbf29ce484222325UL.toLong()
+            for (c in clean) {
+                hash = hash xor c.code.toLong()
+                hash *= 0x100000001b3L
+            }
+            return hash xor (floor.toLong() * -0x61c8864680b583ebL)
+        }
     }
 }

@@ -23,6 +23,7 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { url = uri("https://jitpack.io") }
+        maven { url = uri("https://androidx.dev/snapshots/latest/artifacts/repository") }
         // Kotlin/Wasm downloads the Node.js runtime (for webpack) as org.nodejs:node from here.
         ivy {
             name = "Node.js Distributions"
@@ -56,3 +57,7 @@ include(":shader-engine")
 include(":bottomsheet")
 include(":conference-game")
 include(":audio-studio")
+include(":dynamic-delivery")
+include(":community-stage")
+include(":remote-compose-lab")
+include(":learn-kubriko")

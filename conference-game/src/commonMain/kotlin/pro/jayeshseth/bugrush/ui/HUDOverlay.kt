@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pro.jayeshseth.bugrush.game.actors.PlayerArchetype
 import pro.jayeshseth.bugrush.game.actors.WeaponType
+import pro.jayeshseth.bugrush.game.managers.CrisisEvent
 import pro.jayeshseth.bugrush.trivia.PowerUpType
 import pro.jayeshseth.bugrush.trivia.VersionPerk
 
@@ -99,7 +100,12 @@ fun HUDOverlay(
     triviaFeedback: String?,
     activeWeapon: WeaponType = WeaponType.RAPID_BYTE_BLASTER,
     firewallActive: Boolean = false,
-    firewallRechargeTimerMs: Int = 0
+    firewallRechargeTimerMs: Int = 0,
+    worldSeed: Long = 0L,
+    ultimateMeter: Float = 0f,
+    activeCrisisEvent: CrisisEvent? = null,
+    activeCrisisTimerSeconds: Int = 0,
+    isWeaponEvolved: Boolean = false
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "hud_infinite")
 
@@ -210,7 +216,7 @@ fun HUDOverlay(
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .widthIn(max = 280.dp),
+                .widthIn(min = 340.dp, max = 400.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Archetype Badge & Telemetry Bar
@@ -243,7 +249,9 @@ fun HUDOverlay(
                                 color = Color(0xFF00E5FF),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Black,
-                                fontFamily = ArcadeTheme.pixelHeader
+                                fontFamily = ArcadeTheme.pixelHeader,
+                                softWrap = false,
+                                maxLines = 1
                             )
                         }
                         // Audio Mute toggle chip
@@ -259,7 +267,9 @@ fun HUDOverlay(
                                 text = if (isMuted) "🔇 [M]" else "🔊 [M]",
                                 color = if (isMuted) Color(0xFFFF5252) else Color(0xFF00E5FF),
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                softWrap = false,
+                                maxLines = 1
                             )
                         }
                     }
@@ -280,6 +290,16 @@ fun HUDOverlay(
                             color = Color(0xFFB0BEC5),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (worldSeed != 0L) {
+                        val seedHex = worldSeed.toULong().toString(16).uppercase()
+                        Text(
+                            text = "WORLD SEED: #$seedHex",
+                            color = Color(0xFF00E5FF).copy(alpha = 0.85f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = ArcadeTheme.pixelHeader
                         )
                     }
                 }
@@ -326,7 +346,9 @@ fun HUDOverlay(
                             text = "[K / C / R-CLICK]",
                             color = Color(0xFF64B5F6),
                             fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1
                         )
                     }
                     // Animated Charge Bar
@@ -350,7 +372,97 @@ fun HUDOverlay(
                 }
             }
 
-            // Active Weapon Card with Slide Transition and [CTRL] Cycle Hint
+            // Animated Ultimate Ability Charge Gauge
+            val isUltimateReady = ultimateMeter >= 1.0f
+            val ultimatePulse by infiniteTransition.animateFloat(
+                initialValue = 0.95f,
+                targetValue = 1.06f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(400, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "ultimate_pulse"
+            )
+            val animatedUltimateMeter by animateFloatAsState(
+                targetValue = ultimateMeter.coerceIn(0f, 1f),
+                animationSpec = spring(),
+                label = "ult_anim"
+            )
+            val ultTitle = when (activeArchetype) {
+                PlayerArchetype.CYBER_CODER -> "COMPILER STRIKE"
+                PlayerArchetype.KOTLIN_BOT -> "EMP OVERLOAD"
+                PlayerArchetype.ARCH_DEV -> "HOLO-DECOY MATRIX"
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xD90A111C))
+                    .border(
+                        1.5.dp,
+                        if (isUltimateReady) Color(0xFFFFD600).copy(alpha = ultimatePulse) else Color(0xFFD500F9).copy(alpha = 0.5f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f, fill = false),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "💥",
+                                fontSize = 12.sp,
+                                modifier = if (isUltimateReady) Modifier.scale(ultimatePulse) else Modifier
+                            )
+                            Text(
+                                text = if (isUltimateReady) "[ULTIMATE READY: PRESS Q / LT]" else "ULT: $ultTitle (${(ultimateMeter * 100).toInt()}%)",
+                                color = if (isUltimateReady) Color(0xFFFFD600) else Color(0xFFE1BEE7),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = ArcadeTheme.pixelHeader,
+                                softWrap = false,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = if (isUltimateReady) "[READY]" else "[Q / LT]",
+                            color = if (isUltimateReady) Color(0xFFFFD600) else Color(0xFFCE93D8),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1
+                        )
+                    }
+                    // Animated Ultimate Charge Bar
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF2A1635))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedUltimateMeter)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (isUltimateReady) Color(0xFFFFD600) else Color(0xFFD500F9)
+                                )
+                        )
+                    }
+                }
+            }
+
+            // Active Weapon Card with Slide Transition
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -380,15 +492,22 @@ fun HUDOverlay(
                             WeaponType.TRIPLE_SPREAD -> "3-WAY SPREAD"
                             WeaponType.PLASMA_FLAK_CANNON -> "5-WAY FLAK"
                             WeaponType.NOVA_360_BLASTER -> "16-WAY NOVA"
+                            WeaponType.HYPER_PLASMA_GATLING -> "3-STREAM GATLING [EVOLVED]"
+                            WeaponType.QUAD_HELIX_DISRUPTOR -> "QUAD HELIX [EVOLVED]"
+                            WeaponType.QUANTUM_SINGULARITY_CANNON -> "SINGULARITY CANNON [EVOLVED]"
                         }
                         val costTag = when (targetWp) {
-                            WeaponType.RAPID_BYTE_BLASTER -> "-1 PT / SHOT"
-                            WeaponType.TWIN_PULSE -> "-2 PTS / SHOT"
+                            WeaponType.RAPID_BYTE_BLASTER, WeaponType.HYPER_PLASMA_GATLING -> "-1 PT / SHOT"
+                            WeaponType.TWIN_PULSE, WeaponType.QUAD_HELIX_DISRUPTOR -> "-2 PTS / SHOT"
                             WeaponType.TRIPLE_SPREAD -> "-3 PTS / SHOT"
+                            WeaponType.QUANTUM_SINGULARITY_CANNON -> "-4 PTS / SHOT"
                             WeaponType.HEAVY_RAILGUN, WeaponType.PLASMA_FLAK_CANNON -> "-5 PTS / SHOT"
                             WeaponType.NOVA_360_BLASTER -> "-16 PTS / SHOT"
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f, fill = false),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -399,8 +518,28 @@ fun HUDOverlay(
                                     color = Color(0xFFFFD54F),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontFamily = ArcadeTheme.pixelHeader
+                                    fontFamily = ArcadeTheme.pixelHeader,
+                                    softWrap = false,
+                                    maxLines = 1
                                 )
+                                if (targetWp.isEvolved || isWeaponEvolved) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Color(0xFFFF1744))
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = "EVOLVED",
+                                            color = Color.White,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Black,
+                                            fontFamily = ArcadeTheme.pixelHeader,
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -411,33 +550,23 @@ fun HUDOverlay(
                                     color = Color(0xFFFFE082),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = ArcadeTheme.terminalBody
+                                    fontFamily = ArcadeTheme.terminalBody,
+                                    softWrap = false,
+                                    maxLines = 1
                                 )
                                 Text(
                                     text = "• $costTag",
                                     color = Color(0xFF00E5FF),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Black,
-                                    fontFamily = ArcadeTheme.terminalBody
+                                    fontFamily = ArcadeTheme.terminalBody,
+                                    softWrap = false,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0x33FFB300))
-                            .border(1.dp, Color(0xFFFFB300), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "[CTRL] CYCLE",
-                            color = Color(0xFFFFD54F),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = ArcadeTheme.pixelHeader
-                        )
-                    }
+
                 }
             }
         }
@@ -459,11 +588,62 @@ fun HUDOverlay(
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .widthIn(max = 440.dp)
+                .widthIn(max = 580.dp)
                 .then(if (isLowTime) Modifier.scale(lowTimeHeartbeatScale) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            // Dynamic Crisis Event Emergency Warning Ticker Banner
+            activeCrisisEvent?.let { event ->
+                val tickerPulse by infiniteTransition.animateFloat(
+                    initialValue = 0.95f,
+                    targetValue = 1.05f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(350, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "crisis_pulse"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xF0200005))
+                        .border(2.dp, event.bannerColor.copy(alpha = tickerPulse), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f, fill = false),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(text = "🚨", fontSize = 12.sp)
+                            Text(
+                                text = "${event.title} • ${event.description}",
+                                color = event.bannerColor,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = ArcadeTheme.pixelHeader
+                            )
+                        }
+                        Text(
+                            text = "${activeCrisisTimerSeconds}s",
+                            color = Color(0xFFFFEA00),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = ArcadeTheme.terminalBody,
+                            softWrap = false,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1079,26 +1259,7 @@ fun HUDOverlay(
                     }
                 }
 
-                // Killstreak Fanfare Ribbon
-                if (killstreakBanner != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF1E2838))
-                            .border(2.dp, Color(0xFFFFD600), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 24.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "🔥 $killstreakBanner 🔥",
-                            color = Color(0xFFFFD600),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = ArcadeTheme.pixelHeader
-                        )
-                    }
-                }
-
-                // Floor Ascension Cinematic Splash
+                // Prioritized Announcement Banner (at most one banner displays at a time)
                 if (floorAscensionSplashTimerMs > 0 && floorAscensionTitle.isNotEmpty()) {
                     Box(
                         modifier = Modifier
@@ -1126,10 +1287,23 @@ fun HUDOverlay(
                             )
                         }
                     }
-                }
-
-                // Trivia Feedback Toast
-                if (triviaFeedback != null) {
+                } else if (killstreakBanner != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF1E2838))
+                            .border(2.dp, Color(0xFFFFD600), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 24.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "🔥 $killstreakBanner 🔥",
+                            color = Color(0xFFFFD600),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = ArcadeTheme.pixelHeader
+                        )
+                    }
+                } else if (triviaFeedback != null) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))

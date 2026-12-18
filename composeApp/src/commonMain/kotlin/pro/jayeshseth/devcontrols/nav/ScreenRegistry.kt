@@ -98,6 +98,7 @@ fun CommonScreen(route: Route, onBack: () -> Unit, onNavigate: (Route) -> Unit =
         Route.PARTICLE_TEXT -> pro.jayeshseth.devcontrols.ui.visualfx.ParticleTextScreen(onBack = onBack)
         Route.PARTICLE_VECTOR -> pro.jayeshseth.devcontrols.ui.visualfx.ParticleVectorScreen(onBack = onBack)
         Route.PARTICLE_QR -> pro.jayeshseth.devcontrols.ui.visualfx.ParticleQrScreen(onBack = onBack)
+        Route.COMMUNITY_STAGE -> pro.jayeshseth.devcontrols.ui.visualfx.CommunityStageScreen(onBack = onBack)
         Route.PNG_VECTORIZER -> pro.jayeshseth.devcontrols.ui.PngVectorizerLabScreen(onBack = onBack)
         Route.PATHFINDING -> pro.jayeshseth.devcontrols.ui.PathfindingLabScreen(onBack = onBack)
         Route.PATH_MORPH -> pro.jayeshseth.devcontrols.ui.PathMorphLabScreen(onBack = onBack)
@@ -170,6 +171,7 @@ fun CommonScreen(route: Route, onBack: () -> Unit, onNavigate: (Route) -> Unit =
         Route.PROMPT_TO_UI -> pro.jayeshseth.devcontrols.ui.PromptToUiScreen(onBack = onBack)
         Route.BUDGET_MANAGER -> pro.jayeshseth.devcontrols.ui.finance.BudgetManagerScreen(onBack = onBack)
         Route.SDUI_STUDIO -> pro.jayeshseth.devcontrols.sdui.playground.SduiStudioScreen(onBack = onBack)
+        Route.DYNAMIC_DELIVERY -> pro.jayeshseth.dynamic.ui.DynamicDebugPlayground()
         else -> return false
     }
     return true
@@ -242,6 +244,7 @@ val commonRoutes: Set<Route> = setOf(
     Route.KANBAN,
     Route.KTOR_PLAYGROUND,
     Route.LAZY_LIFECYCLE,
+    Route.LEARN_KUBRIKO,
     Route.LIGHTNING,
     Route.LIQUID_SWIPE,
     Route.LSYSTEM,
@@ -268,6 +271,7 @@ val commonRoutes: Set<Route> = setOf(
     Route.PARTICLE_TEXT,
     Route.PARTICLE_VECTOR,
     Route.PARTICLE_QR,
+    Route.COMMUNITY_STAGE,
     Route.PNG_VECTORIZER,
     Route.PATHFINDING,
     Route.PATH_MORPH,
@@ -348,5 +352,6 @@ val commonRoutes: Set<Route> = setOf(
     Route.BUDGET_MANAGER,
     Route.VIRTUAL_CAMERA_STUDIO,
     Route.HYPR_DECK,
-    Route.SDUI_STUDIO
+    Route.SDUI_STUDIO,
+    Route.DYNAMIC_DELIVERY
 )

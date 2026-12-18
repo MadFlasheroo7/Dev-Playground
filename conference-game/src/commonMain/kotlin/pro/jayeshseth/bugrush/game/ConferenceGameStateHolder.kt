@@ -14,6 +14,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.pandulapeter.kubriko.Kubriko
 import pro.jayeshseth.bugrush.audio.NoOpSoundPlayer
+import pro.jayeshseth.bugrush.audio.SoundEffect
 import pro.jayeshseth.bugrush.audio.SoundPlayer
 import pro.jayeshseth.bugrush.game.actors.PlayerArchetype
 import pro.jayeshseth.bugrush.game.managers.ArenaManager
@@ -78,6 +79,8 @@ class ConferenceGameStateHolder(
     private var combatAberrationTimerMs: Int = 0
 
     init {
+        arenaManager.gamepadInputManager = gamepadInputManager
+
         // Wire reactive hooks from ArenaManager to shader drivers
         arenaManager.onTriggerShockwave = { sx, sy, intensity ->
             triggerShockwave(sx, sy, intensity)
@@ -187,34 +190,40 @@ class ConferenceGameStateHolder(
             GameSessionState.STARTUP -> {
                 when (key) {
                     Key.DirectionUp, Key.W -> {
-                        arenaManager.moveStartupMenuUp()
+                        if (!arenaManager.isStartupLeaderboardVisible.value) {
+                            arenaManager.moveStartupMenuUp()
+                            soundPlayer.playSfx(SoundEffect.LASER_PEW)
+                        }
                         return true
                     }
                     Key.DirectionDown, Key.S -> {
-                        arenaManager.moveStartupMenuDown()
+                        if (!arenaManager.isStartupLeaderboardVisible.value) {
+                            arenaManager.moveStartupMenuDown()
+                            soundPlayer.playSfx(SoundEffect.LASER_PEW)
+                        }
                         return true
                     }
                     Key.One -> { arenaManager.selectArchetype(PlayerArchetype.CYBER_CODER); return true }
                     Key.Two -> { arenaManager.selectArchetype(PlayerArchetype.KOTLIN_BOT); return true }
                     Key.Three -> { arenaManager.selectArchetype(PlayerArchetype.ARCH_DEV); return true }
-                    Key.Spacebar, Key.Enter -> {
-                        if (arenaManager.isStartupLeaderboardVisible.value) {
-                            arenaManager.closeStartupLeaderboard()
-                            return true
-                        }
-                        when (arenaManager.startupMenuIndex.value) {
-                            0 -> arenaManager.startBriefing(isPausedFromPlaying = false, isFromStartup = true)
-                            1 -> arenaManager.openStartupLeaderboard()
-                        }
+                    Key.Spacebar, Key.Enter, Key.NumPadEnter -> {
+                        arenaManager.confirmStartupMenuSelection()
                         return true
                     }
-                    Key.L -> {
+                    Key.C, Key.F1, Key.H -> {
+                        soundPlayer.playSfx(SoundEffect.GEM_CHIME)
+                        arenaManager.openStartupBriefing()
+                        return true
+                    }
+                    Key.L, Key.Y -> {
                         arenaManager.toggleStartupLeaderboard()
+                        soundPlayer.playSfx(SoundEffect.GEM_CHIME)
                         return true
                     }
                     Key.Escape -> {
                         if (arenaManager.isStartupLeaderboardVisible.value) {
                             arenaManager.closeStartupLeaderboard()
+                            soundPlayer.playSfx(SoundEffect.GEM_CHIME)
                             return true
                         }
                     }
@@ -298,14 +307,14 @@ class ConferenceGameStateHolder(
                     when (key) {
                         Key.One, Key.NumPad1, Key.A -> if (perks.isNotEmpty()) { arenaManager.selectVersionPerk(perks[0]); return true }
                         Key.Two, Key.NumPad2, Key.B -> if (perks.size > 1) { arenaManager.selectVersionPerk(perks[1]); return true }
-                        Key.Three, Key.NumPad3, Key.C -> if (perks.size > 2) { arenaManager.selectVersionPerk(perks[2]); return true }
+                        Key.Three, Key.NumPad3, Key.C, Key.X -> if (perks.size > 2) { arenaManager.selectVersionPerk(perks[2]); return true }
                         else -> {}
                     }
                     return false
                 }
 
-                // Normal Trivia answering (respect 2-second lockout delay):
-                if (arenaManager.triviaLockoutRemainingMs.value > 0) {
+                // Normal Trivia answering (respect 2-second lockout delay and reveal phase):
+                if (arenaManager.triviaLockoutRemainingMs.value > 0 || arenaManager.triviaRevealedAnswerIndex.value != null) {
                     return false
                 }
 
@@ -330,15 +339,6 @@ class ConferenceGameStateHolder(
                     return true
                 }
 
-                // Cheat Codes: Ctrl = Switch Weapon, Shift = Cycle Buff
-                if (key in setOf(Key.CtrlLeft, Key.CtrlRight)) {
-                    arenaManager.cheatCycleWeapon()
-                    return true
-                }
-                if (key in setOf(Key.ShiftLeft, Key.ShiftRight)) {
-                    arenaManager.cheatCycleBuff()
-                    return true
-                }
 
                 // Dynamic Camera Rotation (Tab or R for Clockwise, Shift+Tab for Counter-Clockwise)
                 if (key == Key.Tab || key == Key.R) {
@@ -372,6 +372,10 @@ class ConferenceGameStateHolder(
                     arenaManager.triggerPlayerDash()
                     return true
                 }
+                if (key in setOf(Key.Q, Key.F)) {
+                    arenaManager.triggerUltimateAbility()
+                    return true
+                }
                 if (key in setOf(Key.W, Key.A, Key.S, Key.D, Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)) {
                     heldMovementKeys.add(key)
                     updateHeldMovement()
@@ -394,9 +398,19 @@ class ConferenceGameStateHolder(
                 }
             }
             GameSessionState.ROUND_OVER -> {
-                if (type == KeyEventType.KeyDown && (key == Key.Enter || key == Key.Spacebar || key == Key.Escape)) {
-                    arenaManager.openStartupLeaderboard()
-                    return true
+                if (arenaManager.roundOverInputCooldownMs > 0) return true
+                if (type == KeyEventType.KeyDown) {
+                    when (key) {
+                        Key.Enter, Key.Spacebar, Key.L -> {
+                            arenaManager.openStartupLeaderboard()
+                            return true
+                        }
+                        Key.Escape, Key.Q -> {
+                            arenaManager.quitToStartup()
+                            return true
+                        }
+                        else -> {}
+                    }
                 }
             }
         }
@@ -424,8 +438,7 @@ class ConferenceGameStateHolder(
     }
 
     fun dispose() {
-        soundPlayer.stopBgm()
-        soundPlayer.stopTitleTheme()
+        soundPlayer.stopAllAudio()
         kubriko.dispose()
     }
 }

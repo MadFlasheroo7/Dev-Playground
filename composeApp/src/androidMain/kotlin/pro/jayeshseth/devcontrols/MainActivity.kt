@@ -22,23 +22,39 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeveloperMode
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -46,6 +62,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.draw.clip
+import pro.jayeshseth.devcontrols.ui.components.RecessedSurface
+import pro.jayeshseth.devcontrols.ui.components.SectionHeader
+import pro.jayeshseth.devcontrols.ui.components.StatusLed
+import pro.jayeshseth.devcontrols.ui.components.TactileCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -377,10 +398,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pro.jayeshseth.devcontrols.platform.PersistentStorage.init(this)
+        pro.jayeshseth.devcontrols.edgeai.EdgeAiAndroidContext.init(this)
         enableEdgeToEdge()
         val openKioskPicker = intent?.getBooleanExtra(
             ToggleActionCallback.EXTRA_OPEN_KIOSK_PICKER, false
         ) ?: false
+        val targetRoute = intent?.getStringExtra("route")
+            ?.let { runCatching { Route.valueOf(it) }.getOrNull() }
+            ?: if (openKioskPicker) Route.KIOSK_PICKER else Route.MAIN
         setContent {
             val notifLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
@@ -392,7 +417,7 @@ class MainActivity : ComponentActivity() {
                     notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
-            AppRoot(initialRoute = if (openKioskPicker) Route.KIOSK_PICKER else Route.MAIN)
+            AppRoot(initialRoute = targetRoute)
         }
     }
 
@@ -428,6 +453,7 @@ actual fun PlatformHome(
 actual fun PlatformScreenHost(route: Route, onBack: () -> Unit) {
     when (route) {
         Route.MAIN -> {}
+        Route.LEARN_KUBRIKO -> pro.jayeshseth.learnkubriko.ui.LearnKubrikoScreen(onBack = onBack)
         Route.ALLOWLIST -> AllowListScreen(onBack = onBack)
         Route.KIOSK_PICKER -> KioskTargetPickerScreen(onBack = onBack)
         Route.ADB_CONSOLE -> AdbConsoleScreen(onBack = onBack)
@@ -720,6 +746,7 @@ actual fun PlatformScreenHost(route: Route, onBack: () -> Unit) {
         Route.KEYSTORE_ATTESTATION -> KeystoreAttestationScreen(onBack = onBack)
         Route.LOGCAT_STREAMER -> LogcatStreamerScreen(onBack = onBack)
         Route.APPOPS_CONSOLE -> AppOpsScreen(onBack = onBack)
+        Route.REMOTE_COMPOSE_LAB -> pro.jayeshseth.devcontrols.remotecompose.ui.RemoteComposeLabScreen(onBack = onBack)
         else -> {}
     }
 }
@@ -755,10 +782,46 @@ private fun DevControlsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Dev Controls") },
-                colors = TopAppBarDefaults.topAppBarColors()
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Terminal,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Dev Controls",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+                },
+                actions = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(end = 16.dp)
+                    ) {
+                        StatusLed(active = wireless || kioskActive)
+                        Text(
+                            text = when {
+                                kioskActive -> "KIOSK"
+                                wireless -> "ADB"
+                                else -> "IDLE"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
     ) { inner ->
         Column(
@@ -776,7 +839,7 @@ private fun DevControlsScreen(
                     hasUsage = hasUsage,
                     onCopy = { copy(context, it) }
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
             }
 
             EndpointCard(
@@ -785,35 +848,48 @@ private fun DevControlsScreen(
                     wifiIp = WifiUtils.currentWifiIpv4(context),
                     wirelessOn = wireless
                 ),
+                isActive = wireless && endpoint != null,
                 onCopy = { copy(context, it) }
             )
 
+            Spacer(Modifier.height(18.dp))
+
+            SectionHeader(
+                title = "QUICK DEV OPTIONS",
+                icon = Icons.Rounded.DeveloperMode
+            )
+            Spacer(Modifier.height(8.dp))
+
+            TactileCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                ToggleRow(
+                    title = "Developer Options",
+                    checked = devOpts,
+                    onToggle = { scope.launch { repo.setDeveloperOptions(it).toastOnFailure(context) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ToggleRow(
+                    title = "USB Debugging",
+                    checked = usb,
+                    onToggle = { scope.launch { repo.setUsbDebugging(it).toastOnFailure(context) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ToggleRow(
+                    title = "Wireless Debugging",
+                    checked = wireless,
+                    onToggle = { scope.launch { repo.setWirelessDebugging(it).toastOnFailure(context) } }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ToggleRow(
+                    title = "Never Screen Timeout",
+                    checked = never,
+                    onToggle = { scope.launch { repo.setNeverTimeout(it).toastOnFailure(context) } }
+                )
+            }
+
             Spacer(Modifier.height(16.dp))
-
-            ToggleRow(
-                title = "Developer Options",
-                checked = devOpts,
-                onToggle = { scope.launch { repo.setDeveloperOptions(it).toastOnFailure(context) } }
-            )
-            ToggleRow(
-                title = "USB Debugging",
-                checked = usb,
-                onToggle = { scope.launch { repo.setUsbDebugging(it).toastOnFailure(context) } }
-            )
-            ToggleRow(
-                title = "Wireless Debugging",
-                checked = wireless,
-                onToggle = { scope.launch { repo.setWirelessDebugging(it).toastOnFailure(context) } }
-            )
-            ToggleRow(
-                title = "Never Screen Timeout",
-                checked = never,
-                onToggle = { scope.launch { repo.setNeverTimeout(it).toastOnFailure(context) } }
-            )
-
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(8.dp))
 
             KioskSection(
                 active = kioskActive,
@@ -888,23 +964,55 @@ private fun DevControlsScreen(
             )
 
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(16.dp))
 
             FocusCallsSection(onManageAllowList = { onNavigate(Route.ALLOWLIST) })
 
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
 
-            Text(text = "Surfaces", style = MaterialTheme.typography.titleSmall)
+            SectionHeader(
+                title = "SURFACES",
+                icon = Icons.Rounded.Widgets
+            )
 
             Spacer(Modifier.height(8.dp))
 
-            OutlinedButton(onClick = { requestPinWidget(context) }, modifier = Modifier.fillMaxWidth()) { Text("Add home-screen widget") }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { openSettings(context) }, modifier = Modifier.fillMaxWidth()) { Text("Open Settings (Quick Tiles)") }
-            Spacer(Modifier.height(12.dp))
+            TactileCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { requestPinWidget(context) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddToHomeScreen,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pin Widget")
+                    }
+                    OutlinedButton(
+                        onClick = { openSettings(context) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Quick Tiles")
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
 
             CategoryMenu(expandedCats = expandedCats, onNavigate = onNavigate)
 
@@ -931,45 +1039,100 @@ private fun PermissionWarning(
         appendLine("adb shell pm grant pro.jayeshseth.devcontrols android.permission.READ_PHONE_STATE")
         appendLine("adb shell pm grant pro.jayeshseth.devcontrols android.permission.ANSWER_PHONE_CALLS")
     }.trim()
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    TactileCard(
+        containerColor = MaterialTheme.colorScheme.errorContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(20.dp)
+            )
             Text(
                 text = "Permissions to grant via ADB",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Run these commands once. The READ_PHONE_STATE / ANSWER_PHONE_CALLS lines are needed for Focus Calls.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer
-            )
-            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Run these commands once. The READ_PHONE_STATE / ANSWER_PHONE_CALLS lines are needed for Focus Calls.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer
+        )
+        Spacer(Modifier.height(10.dp))
+        RecessedSurface(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f)
+        ) {
             Text(
                 text = cmd,
                 fontFamily = FontFamily.Monospace,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = { onCopy(cmd) }) { Text("Copy commands") }
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = { onCopy(cmd) },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ContentCopy,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Copy commands")
         }
     }
 }
 
 @Composable
-private fun EndpointCard(endpointText: String, onCopy: (String) -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
+private fun EndpointCard(
+    endpointText: String,
+    isActive: Boolean,
+    onCopy: (String) -> Unit
+) {
+    TactileCard(
+        modifier = Modifier.fillMaxWidth(),
+        accentBevel = true
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatusLed(active = isActive)
+                Text(
+                    text = "ADB ENDPOINT",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
-                text = "ADB endpoint",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = if (isActive) "ONLINE" else "STANDBY",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(4.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        RecessedSurface(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
@@ -978,9 +1141,23 @@ private fun EndpointCard(endpointText: String, onCopy: (String) -> Unit) {
                 Text(
                     text = endpointText,
                     style = MaterialTheme.typography.titleMedium,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.weight(1f)
                 )
-                OutlinedButton(onClick = { onCopy(endpointText) }) { Text("Copy") }
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(
+                    onClick = { onCopy(endpointText) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy endpoint",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy")
+                }
             }
         }
     }
@@ -1001,140 +1178,212 @@ private fun KioskSection(
     onOpenAccessibilitySettings: () -> Unit,
     onCopyAdbGrant: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("Kiosk Mode", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Moto's launcher doesn't expose the OS Pin option, so this uses an Accessibility " +
-                    "service: when active, swipe-home / launcher / other apps bounce right back to " +
-                    "your picked target. To exit, use the Stop button (in this app, the QS tile, or the " +
-                    "persistent notification).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (!accessibilityGranted) {
-                Spacer(Modifier.height(12.dp))
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            "Accessibility permission required",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Grant the Dev Controls Kiosk accessibility service. Either tap the button " +
-                                "below to open the Accessibility settings, or run the ADB command.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onOpenAccessibilitySettings) {
-                                Text("Open Accessibility settings")
-                            }
-                            OutlinedButton(onClick = onCopyAdbGrant) {
-                                Text("Copy ADB grant")
-                            }
-                        }
-                    }
-                }
+    TactileCard(
+        modifier = Modifier.fillMaxWidth(),
+        accentBevel = active
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text("Kiosk Mode", style = MaterialTheme.typography.titleMedium)
             }
+            StatusLed(active = active)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Moto's launcher doesn't expose the OS Pin option, so this uses an Accessibility " +
+                "service: when active, swipe-home / launcher / other apps bounce right back to " +
+                "your picked target. To exit, use the Stop button (in this app, the QS tile, or the " +
+                "persistent notification).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-            if (!notificationsGranted) {
-                Spacer(Modifier.height(12.dp))
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            "Notifications permission required",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Kiosk Mode pins a persistent 'Stop kiosk' notification so you can always exit. " +
-                                "Without notifications permission you'd have no way to stop it. Re-launch the app to be prompted again.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                }
-            }
-
+        if (!accessibilityGranted) {
             Spacer(Modifier.height(12.dp))
+            TactileCard(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccessibilityNew,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        "Accessibility permission required",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Grant the Dev Controls Kiosk accessibility service. Either tap the button " +
+                        "below to open the Accessibility settings, or run the ADB command.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpenAccessibilitySettings) {
+                        Text("Open Accessibility")
+                    }
+                    OutlinedButton(onClick = onCopyAdbGrant) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Copy ADB")
+                    }
+                }
+            }
+        }
 
+        if (!notificationsGranted) {
+            Spacer(Modifier.height(12.dp))
+            TactileCard(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        "Notifications permission required",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Kiosk Mode pins a persistent 'Stop kiosk' notification so you can always exit. " +
+                        "Without notifications permission you'd have no way to stop it. Re-launch the app to be prompted again.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        RecessedSurface(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Target", style = MaterialTheme.typography.bodyLarge)
+                    Text("Target App", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         targetLabel ?: targetPackage ?: "None picked",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodyLarge
                     )
                 }
-                OutlinedButton(onClick = onPickTarget) {
+                OutlinedButton(
+                    onClick = onPickTarget,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Apps,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(if (targetPackage == null) "Pick" else "Change")
                 }
             }
+        }
 
-            Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Fast animations", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "While kiosk is active, zero out window/transition/animator scales so the home-swipe flash is barely visible. Restored on stop.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(checked = fastAnimations, onCheckedChange = onToggleFastAnimations)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Fast animations", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "While kiosk is active, zero out window/transition/animator scales so the home-swipe flash is barely visible. Restored on stop.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+            Switch(checked = fastAnimations, onCheckedChange = onToggleFastAnimations)
+        }
 
-            Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
 
-            if (active) {
-                Button(
-                    onClick = onStop,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Stop Kiosk Mode")
-                }
-            } else {
-                Button(
-                    onClick = onStart,
-                    enabled = targetPackage != null && accessibilityGranted && notificationsGranted,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        when {
-                            targetPackage == null -> "Pick a target first"
-                            !accessibilityGranted -> "Grant accessibility first"
-                            !notificationsGranted -> "Grant notifications first"
-                            else -> "Start Kiosk Mode"
-                        }
-                    )
-                }
+        if (active) {
+            Button(
+                onClick = onStop,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Stop,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("Stop Kiosk Mode")
+            }
+        } else {
+            Button(
+                onClick = onStart,
+                enabled = targetPackage != null && accessibilityGranted && notificationsGranted,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    when {
+                        targetPackage == null -> "Pick a target first"
+                        !accessibilityGranted -> "Grant accessibility first"
+                        !notificationsGranted -> "Grant notifications first"
+                        else -> "Start Kiosk Mode"
+                    }
+                )
             }
         }
     }
@@ -1145,11 +1394,18 @@ private fun ToggleRow(title: String, checked: Boolean, onToggle: (Boolean) -> Un
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = title, style = MaterialTheme.typography.bodyLarge)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            StatusLed(active = checked, size = 7.dp)
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+        }
         Switch(checked = checked, onCheckedChange = onToggle)
     }
 }

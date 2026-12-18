@@ -1,0 +1,122 @@
+package pro.jayeshseth.dynamic.api
+
+import kotlinx.serialization.Serializable
+
+/**
+ * ================================================================================================
+ * PrefetchPolicy: Controls how and when the host app acquires this dynamic feature bundle.
+ * ================================================================================================
+ *
+ * In mobile applications, network bandwidth and device storage are sensitive resources.
+ * This policy allows the backend/manifest to specify the download behavior:
+ */
+@Serializable
+enum class PrefetchPolicy {
+    /**
+     * Downloaded ONLY when the user explicitly triggers or navigates to the feature.
+     * Mandatory for sensitive payment, wire-transfer, or financial fraud-sensitive modules,
+     * as well as extremely large or infrequently used tools.
+     */
+    ON_DEMAND_ONLY,
+
+    /**
+     * The app may quietly download this feature in the background when connected to
+     * unmetered Wi-Fi and the battery is not low (e.g., audio studio, game levels, visual themes).
+     * This provides an instantaneous user experience when the user eventually opens it.
+     */
+    ON_WIFI
+}
+
+/**
+ * ================================================================================================
+ * FeatureManifest: The metadata descriptor defining a dynamic feature module.
+ * ================================================================================================
+ *
+ * Why this is needed:
+ * When the host app queries the CDN or inspects a downloaded package (.zip/.jar), it needs
+ * cryptographic, architectural, and routing metadata before touching any bytecode:
+ *
+ * 1. Identity: [featureId] uniquely identifies this feature across the ecosystem.
+ * 2. Versioning & Anti-Rollback: [version] is monotonically increasing. If an attacker tries to
+ *    serve an older, vulnerable version of this feature, the verifier rejects it:
+ *    (incomingVersion >= lastInstalledVersion).
+ * 3. ABI Compatibility: [requiredContractVersion] prevents ClassCastException or NoSuchMethodError
+ *    if the host app has updated its [DynamicFeaturePlugin] contract.
+ * 4. Entry Point: [entryClass] provides the fully-qualified class name to instantiate via ClassLoader.
+ * 5. Integrity: [artifactSha256] guarantees the binary has not been tampered with or corrupted.
+ */
+@Serializable
+data class FeatureManifest(
+    /** Unique alphanumeric identifier (e.g., "audio_studio", "payment_checkout") */
+    val featureId: String,
+
+    /** Human-readable display title (e.g., "Audio Studio", "Express Checkout") */
+    val displayName: String,
+
+    /** Monotonically increasing integer version (e.g., 100, 101, 200) */
+    val version: Int,
+
+    /**
+     * Contract ABI version. Checked against [CONTRACT_ABI_VERSION] in the host app.
+     * If there is an ABI mismatch, the bundle is rejected before execution.
+     */
+    val requiredContractVersion: Int = CONTRACT_ABI_VERSION,
+
+    /**
+     * Fully-qualified Kotlin/Java class name implementing [DynamicFeaturePlugin].
+     * Example: "pro.jayeshseth.feature.audio.AudioStudioPlugin"
+     */
+    val entryClass: String,
+
+    /**
+     * Lowercase hex-encoded SHA-256 hash of the compiled artifact (.dex or .jar).
+     * Verified before any ClassLoader reads the file.
+     */
+    val artifactSha256: String,
+
+    /** Download strategy (on-demand vs background Wi-Fi prefetch) */
+    val prefetchPolicy: PrefetchPolicy = PrefetchPolicy.ON_DEMAND_ONLY,
+
+    /** Estimated download size in bytes for UI display (e.g., 14_500_000L = ~14.5 MB) */
+    val downloadSizeBytes: Long = 0L,
+
+    /** Unix epoch timestamp (seconds) when this release was cryptographically signed */
+    val timestampEpochSeconds: Long = 0L
+) {
+    companion object {
+        /**
+         * Global contract version. Increment this whenever breaking changes are introduced
+         * to [DynamicFeaturePlugin] or [HostEnvironment].
+         */
+        const val CONTRACT_ABI_VERSION = 1
+    }
+
+    /**
+     * Canonical deterministic byte representation used for Ed25519 signing and verification.
+     *
+     * Why canonical bytes:
+     * JSON formatting (whitespace, property order, line endings) can vary across JSON encoders.
+     * By signing this strict pipe-delimited string, we ensure bit-for-bit consistency between
+     * the CI/CD signing server and the client device verification engine.
+     */
+    fun toCanonicalBytes(): ByteArray =
+        "$featureId|$version|$requiredContractVersion|${artifactSha256.lowercase()}|$timestampEpochSeconds"
+            .encodeToByteArray()
+}
+
+/**
+ * ================================================================================================
+ * SignedReleaseEnvelope: The security envelope received from the CDN.
+ * ================================================================================================
+ *
+ * Wraps the [FeatureManifest] along with the Base64-encoded Ed25519 digital signature
+ * generated by the private signing key in CI/CD.
+ */
+@Serializable
+data class SignedReleaseEnvelope(
+    /** The feature metadata */
+    val metadata: FeatureManifest,
+
+    /** Base64-encoded Ed25519 signature over [metadata.toCanonicalBytes()] */
+    val signatureBase64: String
+)

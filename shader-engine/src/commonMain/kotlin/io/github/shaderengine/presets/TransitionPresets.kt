@@ -31,7 +31,12 @@ enum class CanvasTransitionType {
     SPIRAL_NAUTILUS,
     DOOR_SWING_3D,
     CONCENTRIC_RINGS,
-    POLYGON_SHATTER
+    POLYGON_SHATTER,
+    CUBE_PUSH_3D,
+    CHECKERBOARD_FLIP_3D,
+    STARBURST_IRIS,
+    INK_BLOT_SPREAD,
+    OPPOSITE_INTERLEAVED_BLINDS
 }
 
 /**
@@ -59,6 +64,22 @@ enum class TransitionPreset(
     WATER_DROPLET_RIPPLE("Water Droplets", TransitionCategory.FLUIDS, WaterDropletRippleTransition.SHADER),
     SLIME_VISCOUS_TEAR("Slime Viscous Tear", TransitionCategory.FLUIDS, SlimeViscousTearTransition.SHADER),
     THERMAL_HEAT_HAZE("Thermal Heat Haze", TransitionCategory.FLUIDS, ThermalHeatHazeTransition.SHADER),
+    MERCURY_BLOB_MORPH("Mercury Metaballs", TransitionCategory.FLUIDS, MercuryBlobMorphTransition.SHADER),
+    INK_WATER_DIFFUSION("Ink Water FBloom", TransitionCategory.FLUIDS, InkWaterDiffusionTransition.SHADER),
+    FERROFLUID_SPIKES("Ferrofluid Spikes", TransitionCategory.FLUIDS, FerrofluidSpikesTransition.SHADER),
+    OCEAN_WAVE_WASH("Ocean Surf Wash", TransitionCategory.FLUIDS, OceanWaveWashTransition.SHADER),
+    OIL_SLICK_SWIRL("Oil Slick Swirl", TransitionCategory.FLUIDS, OilSlickSwirlTransition.SHADER),
+    MAGMA_LAVA_FLOW("Magma Crust Flow", TransitionCategory.FLUIDS, MagmaLavaFlowTransition.SHADER),
+    RAIN_WIPE_DROPS("Raindrop Clear", TransitionCategory.FLUIDS, RainWipeDropsTransition.SHADER),
+    HONEY_GLAZE_POUR("Golden Honey Pour", TransitionCategory.FLUIDS, HoneyGlazePourTransition.SHADER),
+    GLACIER_ICE_THAW("Glacier Ice Thaw", TransitionCategory.FLUIDS, GlacierIceThawTransition.SHADER),
+    SOAP_FOAM_SUDS("Soap Bubble Suds", TransitionCategory.FLUIDS, SoapFoamSudsTransition.SHADER),
+    WHIRLPOOL_DRAIN_FLUSH("Whirlpool Drain Vortex", TransitionCategory.FLUIDS, WhirlpoolDrainFlushTransition.SHADER),
+    ACID_CORROSION_ETCH("Acid Etch Dissolve", TransitionCategory.FLUIDS, AcidCorrosionEtchTransition.SHADER),
+    CHAMPAGNE_FIZZ_RISE("Champagne Fizz", TransitionCategory.FLUIDS, ChampagneFizzRiseTransition.SHADER),
+    WAX_LAVA_LAMP("Wax Lava Lamp", TransitionCategory.FLUIDS, WaxLavaLampTransition.SHADER),
+    LATTE_CREAM_SWIRL("Espresso Cream Swirl", TransitionCategory.FLUIDS, LatteCreamSwirlTransition.SHADER),
+    CRIMSON_PLASMA_RUSH("Fluid Plasma Surge", TransitionCategory.FLUIDS, CrimsonPlasmaRushTransition.SHADER),
 
     // 3D & ORIGAMI
     PAGE_CURL_3D("Page Curl 3D", TransitionCategory.ORIGAMI_3D, PageCurl3DTransition.SHADER),
@@ -67,6 +88,8 @@ enum class TransitionPreset(
     VENETIAN_BLINDS_3D("Venetian Blinds", TransitionCategory.ORIGAMI_3D, VenetianBlinds3DTransition.SHADER),
     CIRCLE_IRIS_ZOOM("Circle Iris Zoom", TransitionCategory.ORIGAMI_3D, CircleIrisZoomTransition.SHADER),
     VORONOI_FRACTURE("Voronoi Fracture", TransitionCategory.ORIGAMI_3D, VoronoiFractureTransition.SHADER),
+    CUBE_SPIN_3D("Cube Spin 3D", TransitionCategory.ORIGAMI_3D, CubeSpin3DTransition.SHADER),
+    MOSAIC_TILE_FLIP_3D("Mosaic Tile Flip 3D", TransitionCategory.ORIGAMI_3D, MosaicTileFlip3DTransition.SHADER),
 
     // WARPS & PHYSICS
     DISPLACEMENT_WAVE("Displacement Wave", TransitionCategory.WARPS_PHYSICS, DisplacementWaveTransition.SHADER),
@@ -75,6 +98,10 @@ enum class TransitionPreset(
     BLACK_HOLE_LENS("Black Hole Lens", TransitionCategory.WARPS_PHYSICS, BlackHoleLensTransition.SHADER),
     KALEIDOSCOPE_COLLAPSE("Kaleidoscope Collapse", TransitionCategory.WARPS_PHYSICS, KaleidoscopeCollapseTransition.SHADER),
     QUANTUM_WORMHOLE("Quantum Wormhole", TransitionCategory.WARPS_PHYSICS, QuantumWormholeTransition.SHADER),
+    BOKEH_RACK_FOCUS("Bokeh Rack Focus", TransitionCategory.WARPS_PHYSICS, BokehRackFocusTransition.SHADER),
+    WHIP_PAN_MOTION_BLUR("Whip Pan Blur", TransitionCategory.WARPS_PHYSICS, WhipPanMotionBlurTransition.SHADER),
+    HYPERSPACE_STREAK("Hyperspace Streak", TransitionCategory.WARPS_PHYSICS, HyperspaceStreakTransition.SHADER),
+    HOURGLASS_SAND_DROP("Hourglass Sand", TransitionCategory.WARPS_PHYSICS, HourglassSandDropTransition.SHADER),
 
     // RETRO & GLITCH
     CYBER_GLITCH_SLICE("Cyber Glitch Slice", TransitionCategory.RETRO_GLITCH, CyberGlitchSliceTransition.SHADER),
@@ -89,6 +116,9 @@ enum class TransitionPreset(
     LUMA_STARRY_WIPE("Luma Starry Wipe", TransitionCategory.LIGHT_PYRO, LumaStarryWipeTransition.SHADER),
     PRISM_RAINBOW_SPLIT("Prism Rainbow Split", TransitionCategory.LIGHT_PYRO, PrismRainbowSplitTransition.SHADER),
     SUPERNOVA_SHOCKWAVE("Supernova Shockwave", TransitionCategory.LIGHT_PYRO, SupernovaShockwaveTransition.SHADER),
+    TORN_PAPER_RIP("Torn Paper Rip", TransitionCategory.LIGHT_PYRO, TornPaperRipTransition.SHADER),
+    CHARRED_ASH_BURN("Charred Ash Burn", TransitionCategory.LIGHT_PYRO, CharredAshBurnTransition.SHADER),
+    LENS_FLARE_SWIPE("Lens Flare Swipe", TransitionCategory.LIGHT_PYRO, LensFlareSwipeTransition.SHADER),
 
     // CANVAS [API 21+]
     CANVAS_CIRCULAR_IRIS("Canvas Circular Iris", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.CIRCULAR_IRIS),
@@ -104,7 +134,12 @@ enum class TransitionPreset(
     CANVAS_SPIRAL_NAUTILUS("Canvas Spiral Sweep", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.SPIRAL_NAUTILUS),
     CANVAS_DOOR_SWING("Canvas 3D Door Swing", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.DOOR_SWING_3D),
     CANVAS_CONCENTRIC_RINGS("Canvas Ripple Rings", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.CONCENTRIC_RINGS),
-    CANVAS_POLYGON_SHATTER("Canvas Polygon Shatter", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.POLYGON_SHATTER)
+    CANVAS_POLYGON_SHATTER("Canvas Polygon Shatter", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.POLYGON_SHATTER),
+    CANVAS_CUBE_PUSH_3D("Canvas 3D Cube Push", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.CUBE_PUSH_3D),
+    CANVAS_CHECKERBOARD_FLIP("Canvas Checker Flip", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.CHECKERBOARD_FLIP_3D),
+    CANVAS_STARBURST_IRIS("Canvas Starburst Iris", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.STARBURST_IRIS),
+    CANVAS_INK_BLOT_SPREAD("Canvas Ink Blot", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.INK_BLOT_SPREAD),
+    CANVAS_OPPOSITE_BLINDS("Canvas Opposite Blinds", TransitionCategory.CANVAS, "", isCanvas = true, canvasType = CanvasTransitionType.OPPOSITE_INTERLEAVED_BLINDS)
 }
 
 // =============================================================================
@@ -1640,3 +1675,1447 @@ object VhsAnalogDriftTransition {
     """
 }
 
+
+// =============================================================================
+// EXPANDED PRESETS: 3D, OPTICAL, MATERIAL & SCI-FI
+// =============================================================================
+
+/**
+ * 3D Perspective Cube Spin between outgoing (front face) and incoming (adjacent face) screens
+ * with dynamic face-angle darkening and edge rim highlight.
+ */
+object CubeSpin3DTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 uv = fragCoord / max(resolution, float2(1.0));
+            float split = 1.0 - progress;
+
+            // Perspective vertical squeeze simulation along the turning cube hinge
+            float persp = 0.22;
+            float2 coord = uv;
+            half4 col = half4(0.0);
+
+            if (uv.x < split) {
+                float faceW = max(split, 0.001);
+                float u = uv.x / faceW;
+                float tilt = (1.0 - split);
+                float scaleY = mix(1.0, 1.0 - persp * tilt, u);
+                float yCentered = (uv.y - 0.5) / max(scaleY, 0.05) + 0.5;
+                if (yCentered >= 0.0 && yCentered <= 1.0) {
+                    coord = float2(u, yCentered) * resolution;
+                    half4 sA = imageA.eval(clamp(coord, float2(0.0), resolution));
+                    float shade = mix(1.0, 0.38, tilt * (0.4 + 0.6 * u));
+                    col = half4(sA.rgb * half(shade), sA.a);
+                }
+            } else {
+                float faceW = max(1.0 - split, 0.001);
+                float u = (uv.x - split) / faceW;
+                float tilt = split;
+                float scaleY = mix(1.0 - persp * tilt, 1.0, u);
+                float yCentered = (uv.y - 0.5) / max(scaleY, 0.05) + 0.5;
+                if (yCentered >= 0.0 && yCentered <= 1.0) {
+                    coord = float2(u, yCentered) * resolution;
+                    half4 sB = imageB.eval(clamp(coord, float2(0.0), resolution));
+                    float shade = mix(0.38, 1.0, 1.0 - tilt * (1.0 - u));
+                    col = half4(sB.rgb * half(shade), sB.a);
+                }
+            }
+
+            // Crisp corner seam highlight along the rotating cube edge
+            float seam = exp(-abs(uv.x - split) * 90.0) * sin(progress * 3.14159);
+            col.rgb += half3(0.45, 0.78, 1.0) * half(seam * 0.45);
+            return clamp(col, half4(0.0), half4(1.0));
+        }
+    """
+}
+
+/**
+ * Staggered grid of square 3D tiles flipping 180 degrees around local Y-axes from A to B.
+ */
+object MosaicTileFlip3DTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        const float PI = 3.14159265359;
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+            float aspect = safeRes.x / safeRes.y;
+
+            float2 grid = float2(8.0 * aspect, 8.0);
+            float2 cellId = floor(uv * grid);
+            float2 local = fract(uv * grid) - 0.5;
+            float2 cellCenterUv = (cellId + 0.5) / grid;
+
+            float diagonalDelay = (cellCenterUv.x * 0.55 + cellCenterUv.y * 0.45) * 0.55;
+            float localP = clamp((progress - diagonalDelay) / 0.45, 0.0, 1.0);
+
+            float angle = localP * PI;
+            float cosA = cos(angle);
+            float absCos = max(abs(cosA), 0.04);
+
+            float2 flippedLocal = float2(local.x / absCos, local.y);
+            if (abs(flippedLocal.x) > 0.5) {
+                return half4(0.02, 0.03, 0.06, 1.0);
+            }
+
+            float2 sampleUv = cellCenterUv + flippedLocal / grid;
+            float2 sampleCoord = clamp(sampleUv * safeRes, float2(0.0), safeRes);
+
+            half4 col = (cosA >= 0.0) ? imageA.eval(sampleCoord) : imageB.eval(sampleCoord);
+            float shade = absCos * 0.65 + 0.35;
+            float edgeFlash = pow(max(1.0 - abs(cosA), 0.0001), 4.0) * 0.45;
+            half3 rgb = min(col.rgb * half(shade) + half3(0.55, 0.85, 1.0) * half(edgeFlash * col.a), half3(col.a));
+            return half4(rgb, col.a);
+        }
+    """
+}
+
+/**
+ * Optical Cinema Rack-Focus Bokeh Cross-Dissolve.
+ * Defocuses imageA into luminous circular bokeh discs as imageB snaps cleanly into sharp focus.
+ */
+object BokehRackFocusTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float maxBlur = min(safeRes.x, safeRes.y) * 0.045;
+            float blurA = progress * maxBlur;
+            float blurB = (1.0 - progress) * maxBlur;
+
+            half4 colA = half4(0.0);
+            if (blurA < 0.5) {
+                colA = imageA.eval(fragCoord);
+            } else {
+                float angleStep = 0.785398;
+                for (int i = 0; i < 8; i++) {
+                    float a = float(i) * angleStep;
+                    float2 off = float2(cos(a), sin(a)) * blurA;
+                    colA += imageA.eval(clamp(fragCoord + off, float2(0.0), safeRes));
+                    colA += imageA.eval(clamp(fragCoord + off * 0.55, float2(0.0), safeRes));
+                }
+                colA /= half(16.0);
+            }
+
+            half4 colB = half4(0.0);
+            if (blurB < 0.5) {
+                colB = imageB.eval(fragCoord);
+            } else {
+                float angleStep = 0.785398;
+                for (int i = 0; i < 8; i++) {
+                    float a = float(i) * angleStep;
+                    float2 off = float2(cos(a), sin(a)) * blurB;
+                    colB += imageB.eval(clamp(fragCoord + off, float2(0.0), safeRes));
+                    colB += imageB.eval(clamp(fragCoord + off * 0.55, float2(0.0), safeRes));
+                }
+                colB /= half(16.0);
+            }
+
+            float blend = smoothstep(0.1, 0.9, progress);
+            return mix(colA, colB, half(blend));
+        }
+    """
+}
+
+/**
+ * High-speed camera Whip-Pan horizontal directional motion blur between screens.
+ */
+object WhipPanMotionBlurTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float vel = sin(progress * 3.14159);
+            float streakPx = vel * safeRes.x * 0.09;
+
+            float slideA = -progress * safeRes.x;
+            float slideB = (1.0 - progress) * safeRes.x;
+
+            half4 acc = half4(0.0);
+            for (int i = -3; i <= 3; i++) {
+                float fi = float(i) / 3.0;
+                float sampleX = fragCoord.x + fi * streakPx;
+
+                float xA = sampleX - slideA * 0.35;
+                float xB = sampleX - slideB * 0.35;
+                half4 cA = imageA.eval(clamp(float2(xA, fragCoord.y), float2(0.0), safeRes));
+                half4 cB = imageB.eval(clamp(float2(xB, fragCoord.y), float2(0.0), safeRes));
+                acc += mix(cA, cB, half(smoothstep(0.25, 0.75, progress)));
+            }
+            return acc / half(7.0);
+        }
+    """
+}
+
+/**
+ * Hyperspace Star-Streak Warp pulling imageA into radial light speed before snapping out into imageB.
+ */
+object HyperspaceStreakTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 center = safeRes * 0.5;
+            float2 delta = fragCoord - center;
+
+            float warp = sin(progress * 3.14159);
+            half4 accA = half4(0.0);
+            half4 accB = half4(0.0);
+
+            for (int i = 0; i < 6; i++) {
+                float fi = float(i) / 5.0;
+                float zoomA = 1.0 - warp * fi * 0.48;
+                float zoomB = 1.0 + warp * fi * 0.42;
+                accA += imageA.eval(clamp(center + delta * zoomA, float2(0.0), safeRes));
+                accB += imageB.eval(clamp(center + delta * zoomB, float2(0.0), safeRes));
+            }
+            accA /= half(6.0);
+            accB /= half(6.0);
+
+            float cut = smoothstep(0.35, 0.65, progress);
+            half4 res = mix(accA, accB, half(cut));
+            float centerFlash = exp(-length(delta) / max(safeRes.x * 0.25, 1.0)) * warp * 0.55;
+            res.rgb = min(res.rgb + half3(0.45, 0.88, 1.0) * half(centerFlash), half3(res.a));
+            return res;
+        }
+    """
+}
+
+/**
+ * Granular Hourglass Sand Dissolve dropping imageA downwards into golden sand grains revealing imageB.
+ */
+object HourglassSandDropTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+            float grain = hash21(floor(fragCoord / 3.0));
+
+            // Bottom-up sand drain curve with per-grain gravity lag
+            float threshold = (1.0 - uv.y) * 0.72 + grain * 0.28;
+            float fallShift = max(0.0, progress - threshold * 0.7) * safeRes.y * 0.35;
+
+            if (progress > threshold) {
+                return imageB.eval(fragCoord);
+            }
+
+            float2 shifted = clamp(fragCoord - float2(sin(grain * 6.28 + progress * 8.0) * fallShift * 0.08, fallShift), float2(0.0), safeRes);
+            half4 colA = imageA.eval(shifted);
+
+            float rim = smoothstep(0.10, 0.0, threshold - progress);
+            half3 sandSparkle = half3(1.0, 0.82, 0.45) * half(rim * (0.4 + grain * 0.8));
+            return half4(min(colA.rgb + sandSparkle * colA.a, half3(colA.a)), colA.a);
+        }
+    """
+}
+
+/**
+ * Torn Paper Rip along diagonal procedural fiber noise with crisp paper edge shadow onto imageB.
+ */
+object TornPaperRipTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise(float2 p) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i + float2(0.0, 0.0)), hash21(i + float2(1.0, 0.0)), u.x),
+                mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            float jagged = noise(uv * 22.0) * 0.055 + noise(uv * 75.0) * 0.018;
+            float seam = (uv.x * 0.72 + uv.y * 0.28) + jagged;
+            float cut = progress * 1.15 - 0.05;
+
+            if (seam < cut) {
+                half4 colB = imageB.eval(fragCoord);
+                // Soft cast drop shadow from lifted torn edge onto imageB
+                float shadowDist = cut - seam;
+                float shadow = smoothstep(0.045, 0.0, shadowDist) * 0.45;
+                return half4(colB.rgb * half(1.0 - shadow), colB.a);
+            }
+
+            half4 colA = imageA.eval(fragCoord);
+            float paperBorder = smoothstep(0.018, 0.0, seam - cut);
+            half3 rgb = mix(colA.rgb, half3(0.95, 0.94, 0.91) * colA.a, half(paperBorder * 0.9));
+            return half4(rgb, colA.a);
+        }
+    """
+}
+
+/**
+ * Charred Ash Burn igniting a darkened soot boundary + glowing orange ember rim that eats A away.
+ */
+object CharredAshBurnTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise(float2 p) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i + float2(0.0, 0.0)), hash21(i + float2(1.0, 0.0)), u.x),
+                mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        float fbm(float2 p) {
+            float v = 0.0;
+            v += 0.5 * noise(p); p *= 2.03;
+            v += 0.25 * noise(p); p *= 2.02;
+            v += 0.125 * noise(p);
+            return v;
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            float burnField = length(uv - float2(0.5)) * 0.65 + fbm(uv * 8.0 + float2(0.0, time * 0.2)) * 0.55;
+            float threshold = progress * 1.25 - 0.12;
+            float diff = burnField - threshold;
+
+            if (diff < 0.0) {
+                half4 colB = imageB.eval(fragCoord);
+                float afterglow = exp(diff * 35.0) * 0.45;
+                half3 emberSmoke = colB.rgb + half3(1.0, 0.35, 0.05) * half(afterglow * colB.a);
+                return half4(min(emberSmoke, half3(colB.a)), colB.a);
+            }
+
+            half4 colA = imageA.eval(fragCoord);
+            float charZone = smoothstep(0.09, 0.012, diff);
+            float emberRim = smoothstep(0.025, 0.0, abs(diff - 0.012));
+
+            half3 charred = mix(colA.rgb, half3(0.05, 0.03, 0.02) * colA.a, half(charZone * 0.92));
+            half3 finalRgb = charred + half3(1.0, 0.42, 0.06) * half(emberRim * 1.35 * colA.a);
+            return half4(min(finalRgb, half3(colA.a)), colA.a);
+        }
+    """
+}
+
+/**
+ * Volumetric Anamorphic Lens Flare Sweep across the diagonal exposing imageB in its wake.
+ */
+object LensFlareSwipeTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+            float sweep = progress * 1.3 - 0.15;
+            float diag = uv.x * 0.75 + uv.y * 0.25;
+
+            half4 colA = imageA.eval(fragCoord);
+            half4 colB = imageB.eval(fragCoord);
+            float mask = smoothstep(sweep - 0.05, sweep + 0.05, diag);
+            half4 base = mix(colB, colA, half(mask));
+
+            // Intense anamorphic horizontal beam + diagonal core bloom
+            float beam = exp(-abs(diag - sweep) * 26.0);
+            float coreY = exp(-abs(uv.y - 0.5) * 4.5);
+            float hStreak = exp(-abs(uv.y - (0.5 + (sweep - 0.5) * 0.35)) * 18.0) * sin(progress * 3.14159);
+
+            half3 flare = half3(0.45, 0.88, 1.0) * half(beam * (0.45 + coreY * 0.75))
+                        + half3(0.85, 0.96, 1.0) * half(hStreak * 0.65);
+
+            return half4(min(base.rgb + flare * base.a, half3(base.a)), base.a);
+        }
+    """
+}
+
+// =============================================================================
+// EXPANDED FLUID TRANSITIONS
+// =============================================================================
+
+/**
+ * Cohesive Liquid Mercury Metaballs merging via smooth-minimum SDF blending with chrome
+ * specular highlights and convex glass refraction over imageB.
+ */
+object MercuryBlobMorphTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float smin(float a, float b, float k) {
+            float h = clamp(0.5 + 0.5 * (b - a) / max(k, 0.001), 0.0, 1.0);
+            return mix(b, a, h) - k * h * (1.0 - h);
+        }
+
+        float blobField(float2 p, float prog, float t) {
+            float rScale = prog * 1.45;
+            float2 c0 = float2(0.5, 0.5) + float2(sin(t * 0.7), cos(t * 0.6)) * 0.04;
+            float2 c1 = mix(float2(0.15, 0.25), float2(0.45, 0.48), smoothstep(0.0, 0.9, prog));
+            float2 c2 = mix(float2(0.85, 0.28), float2(0.55, 0.45), smoothstep(0.05, 0.92, prog));
+            float2 c3 = mix(float2(0.22, 0.80), float2(0.48, 0.56), smoothstep(0.08, 0.95, prog));
+            float2 c4 = mix(float2(0.82, 0.78), float2(0.52, 0.54), smoothstep(0.10, 0.96, prog));
+
+            float d = length(p - c0) - rScale * 0.42;
+            d = smin(d, length(p - c1) - rScale * 0.38, 0.14);
+            d = smin(d, length(p - c2) - rScale * 0.36, 0.14);
+            d = smin(d, length(p - c3) - rScale * 0.38, 0.14);
+            d = smin(d, length(p - c4) - rScale * 0.40, 0.14);
+            return d;
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float minDim = min(safeRes.x, safeRes.y);
+            float2 p = (fragCoord - safeRes * 0.5) / minDim + 0.5;
+
+            float d = blobField(p, progress, time);
+            float eps = 0.004;
+            float nx = blobField(p + float2(eps, 0.0), progress, time) -
+                       blobField(p - float2(eps, 0.0), progress, time);
+            float ny = blobField(p + float2(0.0, eps), progress, time) -
+                       blobField(p - float2(0.0, eps), progress, time);
+            float2 nrm = normalize(float2(nx, ny) + float2(0.0001));
+
+            // Meniscus rim zone around boundary d == 0
+            float rim = exp(-abs(d) * 55.0);
+            float inB = smoothstep(0.012, -0.012, d);
+
+            float2 dispB = -nrm * rim * 22.0;
+            float2 dispA = nrm * rim * 14.0;
+
+            half4 colA = imageA.eval(clamp(fragCoord + dispA, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord + dispB, float2(0.0), safeRes));
+
+            half4 base = mix(colA, colB, half(inB));
+            // Chrome specular highlight + thin silver meniscus rim
+            float spec = pow(max(0.0, dot(nrm, normalize(float2(-0.6, -0.8)))), 5.0) * rim;
+            half3 chromeRim = half3(0.85, 0.93, 1.0) * half(spec * 1.45 + rim * 0.25);
+
+            half3 finalRgb = min(base.rgb + chromeRim * base.a, half3(base.a));
+            return half4(finalRgb, base.a);
+        }
+    """
+}
+
+/**
+ * Ink-in-Water Curl Bloom: iterative domain-warped fBm tendrils gently diffusing imageB
+ * outward with feathered liquid dispersion.
+ */
+object InkWaterDiffusionTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise(float2 p) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i + float2(0.0, 0.0)), hash21(i + float2(1.0, 0.0)), u.x),
+                mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        float fbm(float2 p) {
+            float v = 0.0;
+            float a = 0.5;
+            for (int i = 0; i < 4; i++) {
+                v += a * noise(p);
+                p = float2(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y) * 2.02;
+                a *= 0.5;
+            }
+            return v;
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+            float2 center = uv - float2(0.5);
+
+            float q = fbm(uv * 4.5 + float2(time * 0.08, -time * 0.06));
+            float r = fbm(uv * 5.0 + float2(q * 2.1, -q * 1.9));
+
+            // Ink diffusion front expanding organically from center
+            float dist = length(center) * 0.85;
+            float inkField = dist - r * 0.42 + 0.12;
+            float cut = progress * 1.05 - 0.15;
+
+            float feather = smoothstep(cut + 0.12, cut - 0.12, inkField);
+            float swirlMask = exp(-abs(inkField - cut) * 18.0);
+
+            float2 curl = float2(r - 0.5, q - 0.5) * swirlMask * 42.0;
+            half4 colA = imageA.eval(clamp(fragCoord + curl, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord - curl * 0.7, float2(0.0), safeRes));
+
+            half4 mixed = mix(colA, colB, half(feather));
+            half3 inkTint = half3(0.08, 0.28, 0.55) * half(swirlMask * 0.35 * mixed.a);
+            return half4(min(mixed.rgb + inkTint, half3(mixed.a)), mixed.a);
+        }
+    """
+}
+
+/**
+ * Magnetic Ferrofluid Spikes: polar Rosensweig harmonic needles erupting radially with
+ * iridescent thin-film sheen at the fluid boundary.
+ */
+object FerrofluidSpikesTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise(float2 p) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i + float2(0.0, 0.0)), hash21(i + float2(1.0, 0.0)), u.x),
+                mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float minDim = min(safeRes.x, safeRes.y);
+            float2 p = (fragCoord - safeRes * 0.5) / minDim;
+
+            float dist = length(p);
+            float angle = atan(p.y, p.x);
+
+            // Harmonic magnetic Rosensweig spike profile modulated by noise
+            float spikeEnv = sin(progress * 3.14159);
+            float spikes = abs(cos(angle * 11.0 + time * 1.8)) * 0.14
+                         + abs(sin(angle * 23.0 - time * 2.4)) * 0.07
+                         + noise(float2(angle * 4.0, dist * 5.0)) * 0.08;
+
+            float radius = progress * 1.15 - spikes * spikeEnv;
+            float diff = dist - radius;
+            float rim = exp(-abs(diff) * 42.0);
+
+            float2 dir = dist > 0.001 ? p / dist : float2(0.0);
+            float2 disp = dir * (rim * 26.0 * spikeEnv);
+
+            half4 colA = imageA.eval(clamp(fragCoord + disp, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord - disp * 0.8, float2(0.0), safeRes));
+
+            float inB = smoothstep(0.025, -0.025, diff);
+            half4 mixed = mix(colA, colB, half(inB));
+
+            // Thin-film iridescent ferrofluid sheen along spike rim
+            float3 irid = 0.5 + 0.5 * cos(float3(0.0, 2.1, 4.2) + angle * 3.0 + diff * 45.0 + time);
+            half3 ferroRim = half3(irid) * half(rim * 0.95 * mixed.a);
+            half3 darkBody = mixed.rgb * half(1.0 - rim * 0.45);
+            return half4(min(darkBody + ferroRim, half3(mixed.a)), mixed.a);
+        }
+    """
+}
+
+/**
+ * Tidal Ocean Surf Wash: diagonal turquoise wave with bubbly seafoam crest, Snell refraction,
+ * and fading underwater caustics revealing imageB.
+ */
+object OceanWaveWashTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise(float2 p) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i + float2(0.0, 0.0)), hash21(i + float2(1.0, 0.0)), u.x),
+                mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            float waveShape = sin(uv.y * 12.0 + time * 3.0) * 0.035 + noise(uv * 18.0 + float2(time * 0.4, 0.0)) * 0.055;
+            float diag = uv.x * 0.78 + uv.y * 0.22 + waveShape;
+            float sweep = progress * 1.32 - 0.16;
+            float diff = diag - sweep;
+
+            // Bubbly white seafoam along leading edge diff in [-0.07, 0.02]
+            float foamNoise = noise(uv * 42.0 - float2(time * 1.4, time * 0.6));
+            float foamBand = smoothstep(0.06, 0.0, abs(diff)) * smoothstep(0.32, 0.72, foamNoise);
+
+            // Water refraction band behind wave crest
+            float waterMask = smoothstep(-0.22, -0.02, diff) * smoothstep(0.02, -0.02, diff);
+            float2 refractDisp = float2(sin(uv.y * 28.0 + time * 6.0), cos(uv.x * 24.0 - time * 5.0)) * (waterMask * 16.0);
+
+            half4 colA = imageA.eval(clamp(fragCoord + float2(foamBand * 8.0, 0.0), float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord + refractDisp, float2(0.0), safeRes));
+
+            float showB = smoothstep(0.02, -0.02, diff);
+            half4 base = mix(colA, colB, half(showB));
+
+            half3 aquaTint = mix(base.rgb, base.rgb * half3(0.42, 0.92, 1.05), half(waterMask * 0.55));
+            half3 foamCol = half3(0.92, 0.98, 1.0) * half(foamBand * 0.92 * base.a);
+            return half4(min(aquaTint + foamCol, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Oil-on-Water Iridescent Slick: fluid curl shear with thin-film pearlescent rainbow interference.
+ */
+object OilSlickSwirlTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise(float2 p) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i + float2(0.0, 0.0)), hash21(i + float2(1.0, 0.0)), u.x),
+                mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            float n1 = noise(uv * 5.0 + float2(time * 0.2, -time * 0.15));
+            float n2 = noise(uv * 9.0 + float2(n1 * 2.5, -n1 * 2.0));
+            float slick = n1 * 0.55 + n2 * 0.45;
+
+            float cut = progress * 1.25 - 0.125;
+            float diff = slick - cut;
+            float band = exp(-abs(diff) * 18.0);
+
+            float2 shear = float2(cos(n2 * 6.2831), sin(n2 * 6.2831)) * (band * 32.0);
+            half4 colA = imageA.eval(clamp(fragCoord + shear, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord - shear, float2(0.0), safeRes));
+
+            float showB = smoothstep(0.04, -0.04, diff);
+            half4 base = mix(colA, colB, half(showB));
+
+            // Soap-bubble / oil-film cosine spectral rainbow interference
+            float3 rainbow = 0.5 + 0.5 * cos(float3(0.0, 2.094, 4.188) + slick * 16.0 + diff * 24.0 + time * 1.5);
+            half3 oilGlow = half3(rainbow) * half(band * 0.65 * base.a);
+            return half4(min(base.rgb + oilGlow, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Molten Magma Crust Fracture: Voronoi basalt plates fracture along glowing lava rivers
+ * before cooling into imageB.
+ */
+object MagmaLavaFlowTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float2 hash22(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.xx + p3.yz) * p3.zy);
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+            float aspect = safeRes.x / safeRes.y;
+            float2 p = float2(uv.x * aspect, uv.y) * 5.0;
+
+            float2 n = floor(p);
+            float2 f = fract(p);
+            float md1 = 8.0;
+            float md2 = 8.0;
+            float2 bestCell = float2(0.0);
+
+            for (int j = -1; j <= 1; j++) {
+                for (int i = -1; i <= 1; i++) {
+                    float2 g = float2(float(i), float(j));
+                    float2 pt = hash22(n + g);
+                    float2 r = g + pt - f;
+                    float d = dot(r, r);
+                    if (d < md1) {
+                        md2 = md1;
+                        md1 = d;
+                        bestCell = pt;
+                    } else if (d < md2) {
+                        md2 = d;
+                    }
+                }
+            }
+
+            float edgeDist = sqrt(md2) - sqrt(md1);
+            float plateThresh = progress * 1.25 - (bestCell.x * 0.25);
+
+            // Magma widens from Voronoi fissures (edgeDist == 0) inward into each plate
+            float inB = smoothstep(plateThresh + 0.08, plateThresh - 0.04, edgeDist);
+            float lavaRim = smoothstep(0.14, 0.0, abs(edgeDist - plateThresh));
+
+            float2 heatWarp = float2(sin(uv.y * 30.0 + time * 8.0), cos(uv.x * 24.0)) * (lavaRim * 8.0);
+            half4 colA = imageA.eval(clamp(fragCoord + heatWarp, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord - heatWarp * 0.5, float2(0.0), safeRes));
+
+            half4 base = mix(colA, colB, half(inB));
+            half3 crustDark = mix(base.rgb, base.rgb * half3(0.25), half(smoothstep(0.20, 0.02, abs(edgeDist - plateThresh)) * 0.65));
+            half3 magma = half3(1.0, 0.35, 0.04) * half(lavaRim * 1.6) + half3(1.0, 0.85, 0.25) * half(lavaRim * lavaRim * 1.4);
+
+            return half4(min(crustDark + magma * base.a, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Condensation Raindrop Wipe: steamed-glass imageA cleared away by heavy downward raindrops
+ * whose spherical droplet heads refract and magnify crisp imageB.
+ */
+object RainWipeDropsTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash11(float p) {
+            p = fract(p * 0.1031);
+            p *= p + 33.33;
+            p *= p + p;
+            return fract(p);
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            float wipedMask = 0.0;
+            float2 dropNormal = float2(0.0);
+            float inDropHead = 0.0;
+
+            float cols = 12.0;
+            float colW = 1.0 / cols;
+            for (int i = 0; i < 12; i++) {
+                float fi = float(i);
+                float seed = hash11(fi * 17.3 + 4.1);
+                float delay = seed * 0.32;
+                float speedScale = 1.0 + hash11(fi * 31.7) * 0.45;
+                float dropY = clamp((progress - delay) * speedScale / 0.68, 0.0, 1.35) - 0.05;
+
+                float centerX = (fi + 0.5 + (seed - 0.5) * 0.35) * colW;
+                float radiusX = colW * (0.68 + 0.25 * hash11(fi * 7.9));
+                float dx = (uv.x - centerX) / max(radiusX, 0.001);
+
+                // Wiped clear trail above droplet head
+                if (uv.y < dropY && abs(dx) < 1.0) {
+                    float trackW = smoothstep(1.0, 0.65, abs(dx));
+                    wipedMask = max(wipedMask, trackW);
+                }
+
+                // Spherical droplet head at (centerX, dropY)
+                float dy = (uv.y - dropY) / max(radiusX * (safeRes.x / safeRes.y), 0.001);
+                float dHead = length(float2(dx, dy));
+                if (dHead < 1.05) {
+                    float headMask = smoothstep(1.05, 0.78, dHead);
+                    wipedMask = max(wipedMask, headMask);
+                    inDropHead = max(inDropHead, headMask);
+                    dropNormal += float2(dx, dy) * headMask;
+                }
+            }
+
+            // Slightly fogged imageA outside wiped rain tracks
+            half4 colA = imageA.eval(fragCoord);
+            half4 mistBlur = (
+                imageA.eval(clamp(fragCoord + float2(4.0, 4.0), float2(0.0), safeRes)) +
+                imageA.eval(clamp(fragCoord - float2(4.0, 4.0), float2(0.0), safeRes))
+            ) * half(0.5);
+            half4 foggedA = mix(colA, mix(mistBlur, half4(0.75, 0.85, 0.92, colA.a), half(0.18)), half(sin(progress * 3.14159) * 0.7));
+
+            // Magnified imageB inside droplet head, crystal clear imageB in wiped trail
+            float2 refractCoord = clamp(fragCoord - dropNormal * 18.0, float2(0.0), safeRes);
+            half4 colB = imageB.eval(refractCoord);
+
+            half4 blended = mix(foggedA, colB, half(wipedMask));
+            float dropSpec = smoothstep(0.45, 0.95, inDropHead) * 0.32;
+            return half4(min(blended.rgb + half3(dropSpec) * blended.a, half3(blended.a)), blended.a);
+        }
+    """
+}
+
+/**
+ * Viscous Golden Honey Pour: thick amber syrup cascading downward with rounded capillary
+ * lobes, stretching imageA slightly while refracting crisp imageB inside the glaze.
+ */
+object HoneyGlazePourTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            float lobes = sin(uv.x * 16.0 + time * 1.4) * 0.06
+                        + cos(uv.x * 29.0 - time * 0.9) * 0.035
+                        + sin(uv.x * 7.0) * 0.05;
+            float pourY = progress * 1.28 - 0.14 + lobes;
+            float diff = uv.y - pourY;
+
+            // Thick glossy meniscus along boundary
+            float meniscus = exp(-abs(diff) * 28.0);
+            float inHoney = smoothstep(0.03, -0.03, diff);
+
+            // Downward viscous drag
+            float2 dragA = clamp(fragCoord - float2(0.0, meniscus * 24.0), float2(0.0), safeRes);
+            float2 refractB = clamp(fragCoord + float2(cos(uv.x * 16.0) * meniscus * 14.0, -meniscus * 16.0), float2(0.0), safeRes);
+
+            half4 colA = imageA.eval(dragA);
+            half4 colB = imageB.eval(refractB);
+
+            half4 base = mix(colA, colB, half(inHoney));
+            half3 goldenGlaze = mix(base.rgb, base.rgb * half3(1.08, 0.85, 0.38), half(meniscus * 0.55));
+            half3 honeySpec = half3(1.0, 0.86, 0.35) * half(meniscus * meniscus * 0.72 * base.a);
+
+            return half4(min(goldenGlaze + honeySpec, half3(base.a)), base.a);
+        }
+    """
+}
+
+// =============================================================================
+// BATCH 2 FLUID TRANSITIONS
+// =============================================================================
+
+/**
+ * Glacier Ice Thaw: crystalline frost facets melt along dendritic cold streams into clear
+ * thaw water revealing imageB with crisp cyan ice specular glints.
+ */
+object GlacierIceThawTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise(float2 p) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i + float2(0.0, 0.0)), hash21(i + float2(1.0, 0.0)), u.x),
+                mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        float fbm(float2 p) {
+            float v = 0.0;
+            v += 0.5 * noise(p); p *= 2.05;
+            v += 0.25 * noise(p); p *= 2.02;
+            v += 0.125 * noise(p);
+            return v;
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            float dendrite = fbm(uv * 11.0 + float2(fbm(uv * 5.0) * 1.4, 0.0));
+            float meltField = uv.y * 0.35 + dendrite * 0.65;
+            float threshold = progress * 1.32 - 0.16;
+            float diff = meltField - threshold;
+
+            // Frost crystal rim & icy refraction
+            float frostBand = exp(-abs(diff) * 28.0);
+            float crystal = noise(uv * 48.0);
+            float2 waterWarp = float2(sin(uv.y * 26.0 + time * 3.0), cos(uv.x * 22.0)) * (frostBand * 12.0);
+
+            half4 colA = imageA.eval(clamp(fragCoord + (crystal - 0.5) * frostBand * 10.0, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord + waterWarp, float2(0.0), safeRes));
+
+            float showB = smoothstep(0.03, -0.03, diff);
+            half4 base = mix(colA, colB, half(showB));
+
+            half3 frostTint = half3(0.70, 0.94, 1.0) * half(frostBand * (0.45 + crystal * 0.65) * base.a);
+            return half4(min(base.rgb + frostTint, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Soap Bubble Suds: overlapping iridescent Voronoi soap bubbles inflate across imageA,
+ * magnifying and refracting imageB inside convex bubble lenses before popping cleanly.
+ */
+object SoapFoamSudsTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float2 hash22(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.xx + p3.yz) * p3.zy);
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+            float aspect = safeRes.x / safeRes.y;
+            float2 p = float2(uv.x * aspect, uv.y) * 5.5;
+
+            float2 n = floor(p);
+            float2 f = fract(p);
+            float md = 8.0;
+            float2 bestDiff = float2(0.0);
+            float2 bestSeed = float2(0.0);
+
+            for (int j = -1; j <= 1; j++) {
+                for (int i = -1; i <= 1; i++) {
+                    float2 g = float2(float(i), float(j));
+                    float2 seed = hash22(n + g);
+                    float2 pt = 0.5 + 0.35 * sin(time * 0.9 + 6.2831 * seed);
+                    float2 r = g + pt - f;
+                    float d = length(r);
+                    if (d < md) {
+                        md = d;
+                        bestDiff = r;
+                        bestSeed = seed;
+                    }
+                }
+            }
+
+            float delay = bestSeed.x * 0.38;
+            float localP = clamp((progress - delay) / 0.62, 0.0, 1.0);
+            float bubbleR = smoothstep(0.0, 0.65, localP) * 0.85;
+
+            half4 colA = imageA.eval(fragCoord);
+            float inBubble = smoothstep(bubbleR, bubbleR - 0.04, md);
+            float bubblePop = smoothstep(0.65, 1.0, localP);
+
+            // Convex bubble lens distortion inside active soap dome
+            float lensCurve = (1.0 - bubblePop) * inBubble;
+            float2 lensOff = bestDiff * (lensCurve * 26.0);
+            half4 colB = imageB.eval(clamp(fragCoord - lensOff, float2(0.0), safeRes));
+
+            float showB = max(inBubble, bubblePop);
+            half4 base = mix(colA, colB, half(showB));
+
+            // Soap-film iridescent rim around inflating bubble edge
+            float rim = exp(-abs(md - bubbleR) * 28.0) * (1.0 - bubblePop);
+            float3 rainbow = 0.5 + 0.5 * cos(float3(0.0, 2.094, 4.188) + md * 12.0 + bestSeed.y * 6.28 + time * 2.0);
+            half3 bubbleGlow = half3(rainbow) * half(rim * 0.85 * base.a);
+
+            return half4(min(base.rgb + bubbleGlow, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Whirlpool Drain Vortex: spiraling liquid drain pulls imageA into frothy white spiral ribs
+ * while swirling imageB smoothly out of the abyss.
+ */
+object WhirlpoolDrainFlushTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float minDim = min(safeRes.x, safeRes.y);
+            float2 center = safeRes * 0.5;
+            float2 delta = fragCoord - center;
+            float r = length(delta) / minDim;
+            float angle = atan(delta.y, delta.x);
+
+            float swirlEnv = sin(progress * 3.14159);
+            float twistA = angle + (1.0 / max(r + 0.18, 0.18)) * progress * 2.6;
+            float twistB = angle - (1.0 / max(r + 0.22, 0.22)) * (1.0 - progress) * 2.1;
+
+            float pullA = r * (1.0 + progress * 0.45);
+            float pullB = r * (1.0 - (1.0 - progress) * 0.28);
+
+            float2 coordA = center + float2(cos(twistA), sin(twistA)) * (pullA * minDim);
+            float2 coordB = center + float2(cos(twistB), sin(twistB)) * (pullB * minDim);
+
+            half4 colA = imageA.eval(clamp(coordA, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(coordB, float2(0.0), safeRes));
+
+            float funnel = clamp(progress * 1.35 - r * 0.55, 0.0, 1.0);
+            half4 base = mix(colA, colB, half(smoothstep(0.25, 0.75, funnel)));
+
+            // Frothy white-cyan spiral wake ribs
+            float spiralFoam = pow(max(0.0, sin(angle * 5.0 - r * 24.0 + progress * 14.0)), 4.0) * swirlEnv * exp(-r * 1.4);
+            half3 foam = half3(0.75, 0.96, 1.0) * half(spiralFoam * 0.55 * base.a);
+            return half4(min(base.rgb + foam, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Acid Corrosion Etch: fizzy neon lime/amber micro-bubbles etch organic pockets through imageA
+ * directly into imageB.
+ */
+object AcidCorrosionEtchTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise(float2 p) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i + float2(0.0, 0.0)), hash21(i + float2(1.0, 0.0)), u.x),
+                mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            float n1 = noise(uv * 6.5);
+            float n2 = noise(uv * 16.0 + float2(0.0, time * 1.8));
+            float etch = n1 * 0.7 + n2 * 0.3;
+            float threshold = progress * 1.25 - 0.125;
+            float diff = etch - threshold;
+
+            float fizzBand = exp(-abs(diff) * 32.0);
+            float fizzBubbles = smoothstep(0.62, 0.92, noise(uv * 60.0 - float2(0.0, time * 6.0))) * fizzBand;
+
+            float2 warp = float2(n2 - 0.5, n1 - 0.5) * (fizzBand * 18.0);
+            half4 colA = imageA.eval(clamp(fragCoord + warp, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord - warp * 0.5, float2(0.0), safeRes));
+
+            float showB = smoothstep(0.025, -0.025, diff);
+            half4 base = mix(colA, colB, half(showB));
+
+            half3 acidRim = half3(0.45, 1.0, 0.12) * half((fizzBand * 0.75 + fizzBubbles * 1.2) * base.a);
+            return half4(min(base.rgb + acidRim, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Champagne Fizz Rise: sparkling golden micro-bubbles nucleate from bottom and race upward
+ * in buoyant plumes dissolving imageA cleanly into imageB.
+ */
+object ChampagneFizzRiseTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            // Rising bubble curtain threshold (bottom y=1 up toward top y=0)
+            float2 cell = floor(float2(uv.x * 36.0, uv.y * 22.0 + progress * 14.0));
+            float2 gv = fract(float2(uv.x * 36.0, uv.y * 22.0 + progress * 14.0)) - 0.5;
+            float seed = hash21(cell);
+
+            float riseLine = (1.0 - uv.y) * 0.72 + seed * 0.28;
+            float cut = progress * 1.28 - 0.14;
+            float diff = riseLine - cut;
+
+            float fizzZone = exp(-abs(diff) * 20.0);
+            float bubble = smoothstep(0.32, 0.05, length(gv - (float2(seed, fract(seed * 19.3)) - 0.5) * 0.4)) * fizzZone;
+
+            float2 lift = float2(0.0, bubble * 14.0 + fizzZone * 6.0);
+            half4 colA = imageA.eval(clamp(fragCoord + lift, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord - lift * 0.4, float2(0.0), safeRes));
+
+            float showB = smoothstep(0.04, -0.04, diff);
+            half4 base = mix(colA, colB, half(showB));
+
+            half3 champagneSparkle = half3(1.0, 0.88, 0.45) * half((bubble * 1.35 + fizzZone * 0.22) * base.a);
+            return half4(min(base.rgb + champagneSparkle, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Wax Lava Lamp: buoyant vertically rising translucent wax capsules merging smoothly with smin
+ * and warm subsurface glow.
+ */
+object WaxLavaLampTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float smin(float a, float b, float k) {
+            float h = clamp(0.5 + 0.5 * (b - a) / max(k, 0.001), 0.0, 1.0);
+            return mix(b, a, h) - k * h * (1.0 - h);
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float minDim = min(safeRes.x, safeRes.y);
+            float2 p = (fragCoord - safeRes * 0.5) / minDim + 0.5;
+
+            float rGrow = progress * 1.4;
+            float2 b1 = float2(0.28 + 0.05 * sin(time * 0.8), 1.1 - progress * 1.15);
+            float2 b2 = float2(0.72 - 0.05 * cos(time * 0.7), 1.2 - progress * 1.25);
+            float2 b3 = float2(0.50, 0.95 - progress * 0.85);
+            float2 b4 = float2(0.42, 0.25 + progress * 0.35);
+
+            float d = length(p - b1) - rGrow * 0.42;
+            d = smin(d, length(p - b2) - rGrow * 0.38, 0.16);
+            d = smin(d, length(p - b3) - rGrow * 0.46, 0.18);
+            d = smin(d, length(p - b4) - rGrow * 0.34, 0.16);
+
+            float rim = exp(-abs(d) * 32.0);
+            float inB = smoothstep(0.02, -0.02, d);
+
+            float2 refract = float2(sin(p.y * 14.0), cos(p.x * 14.0)) * (rim * 18.0);
+            half4 colA = imageA.eval(clamp(fragCoord + refract, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord - refract * 0.8, float2(0.0), safeRes));
+
+            half4 base = mix(colA, colB, half(inB));
+            half3 waxGlow = mix(half3(1.0, 0.35, 0.55), half3(1.0, 0.72, 0.22), half(p.y)) * half(rim * 0.75 * base.a);
+            return half4(min(base.rgb + waxGlow, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Espresso Latte Cream Swirl: silky logarithmic cream ribbons pouring and spiraling smoothly
+ * across imageA before settling cleanly into imageB.
+ */
+object LatteCreamSwirlTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float minDim = min(safeRes.x, safeRes.y);
+            float2 p = (fragCoord - safeRes * 0.5) / minDim;
+            float r = length(p);
+            float angle = atan(p.y, p.x);
+
+            float spiral = angle + r * 6.5 - progress * 5.0;
+            float ribbon = sin(spiral * 3.0 + time * 0.9) * 0.14;
+            float front = progress * 1.18 - r * 0.72 + ribbon;
+
+            float swirlRim = exp(-abs(front - 0.35) * 16.0);
+            float showB = smoothstep(0.28, 0.42, front);
+
+            float2 flow = float2(-p.y, p.x) * (swirlRim * 28.0);
+            half4 colA = imageA.eval(clamp(fragCoord + flow, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord - flow * 0.6, float2(0.0), safeRes));
+
+            half4 base = mix(colA, colB, half(showB));
+            half3 crema = half3(0.96, 0.87, 0.74) * half(swirlRim * 0.52 * base.a);
+            return half4(min(base.rgb + crema, half3(base.a)), base.a);
+        }
+    """
+}
+
+/**
+ * Fluid Plasma Surge: deep crimson-violet fluid currents surging along domain-warped ribbons
+ * with glossy liquid highlights.
+ */
+object CrimsonPlasmaRushTransition {
+    @Language("AGSL")
+    const val SHADER = """
+        uniform shader imageA;
+        uniform shader imageB;
+        uniform float2 resolution;
+        uniform float progress;
+        uniform float time;
+
+        float hash21(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise(float2 p) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i + float2(0.0, 0.0)), hash21(i + float2(1.0, 0.0)), u.x),
+                mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
+                u.y
+            );
+        }
+
+        half4 main(float2 fragCoord) {
+            if (progress <= 0.0) return imageA.eval(fragCoord);
+            if (progress >= 1.0) return imageB.eval(fragCoord);
+
+            float2 safeRes = max(resolution, float2(1.0));
+            float2 uv = fragCoord / safeRes;
+
+            float wave1 = noise(uv * 5.0 + float2(-time * 0.4, time * 0.2));
+            float wave2 = noise(uv * 10.0 + float2(wave1 * 2.0, -wave1 * 1.5));
+            float current = uv.x * 0.45 + wave2 * 0.55;
+            float threshold = progress * 1.3 - 0.15;
+            float diff = current - threshold;
+
+            float crest = exp(-abs(diff) * 24.0);
+            float2 surge = float2(cos(wave2 * 6.28), sin(wave1 * 6.28)) * (crest * 24.0);
+
+            half4 colA = imageA.eval(clamp(fragCoord + surge, float2(0.0), safeRes));
+            half4 colB = imageB.eval(clamp(fragCoord - surge * 0.7, float2(0.0), safeRes));
+
+            float showB = smoothstep(0.04, -0.04, diff);
+            half4 base = mix(colA, colB, half(showB));
+
+            half3 rubySheen = mix(half3(0.85, 0.10, 0.35), half3(0.55, 0.18, 0.95), half(wave1)) * half(crest * 0.95 * base.a);
+            return half4(min(base.rgb + rubySheen, half3(base.a)), base.a);
+        }
+    """
+}

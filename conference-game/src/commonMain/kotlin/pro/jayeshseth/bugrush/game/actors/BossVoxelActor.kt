@@ -38,6 +38,10 @@ class BossVoxelActor(
     var flashTimerMs: Int = 0
     var attackTimerMs: Int = 2200
     var stompTimerMs: Int = 3600
+    var mortarTimerMs: Int = 3000
+
+    val normalSpeed: Float = 0.09f
+    val enragedSpeed: Float = 0.09f * 1.35f
 
     val isEnraged: Boolean get() = hp <= maxHp / 2
     val isKernelPanic: Boolean get() = hp <= (maxHp * 0.40f).toInt()
@@ -81,8 +85,8 @@ class BossVoxelActor(
 
         val speed = when {
             isKernelPanic -> 0.22f
-            isEnraged -> 0.15f
-            else -> 0.09f
+            isEnraged -> enragedSpeed
+            else -> normalSpeed
         }
 
         if (dist > 75f) {
@@ -177,6 +181,32 @@ class BossVoxelActor(
                             isPlayerProjectile = false,
                             damage = 1,
                             isSuperCharge = isKernelPanic
+                        )
+                    )
+                }
+            }
+        }
+
+        // 3. Mortar Cluster Spawns (Phase 2 Enrage)
+        if (isEnraged || isKernelPanic) {
+            mortarTimerMs -= deltaTimeInMilliseconds
+            val mortarInterval = if (isKernelPanic) 1800 else 2800
+            if (mortarTimerMs <= 0 && dist < 950f) {
+                mortarTimerMs = mortarInterval
+                val normDx = dx / dist
+                val normDy = dy / dist
+                val centerAngle = kotlin.math.atan2(normDy, normDx)
+                listOf(-0.25f, 0f, 0.25f).forEach { offset ->
+                    val a = centerAngle + offset
+                    spawnedProjectiles.add(
+                        ProjectileVoxelActor(
+                            posX = posX + cos(a) * 35f,
+                            posY = posY + sin(a) * 35f,
+                            dirX = cos(a),
+                            dirY = sin(a),
+                            isPlayerProjectile = false,
+                            damage = 2,
+                            isSuperCharge = true
                         )
                     )
                 }

@@ -11,6 +11,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -29,6 +41,7 @@ import pro.jayeshseth.devcontrols.data.Dish
 import pro.jayeshseth.devcontrols.data.DailyPlan
 import pro.jayeshseth.devcontrols.data.MealPlannerPrefs
 import pro.jayeshseth.devcontrols.data.WeeklyPlan
+import pro.jayeshseth.devcontrols.ui.components.DevControlsTopBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,17 +54,19 @@ fun MealPlannerScreen(onBack: () -> Unit) {
     val weeklyPlan by prefs.weeklyPlan.collectAsState(initial = WeeklyPlan())
 
     var selectedTab by remember { mutableStateOf(0) }
-    val tabs = listOf("📅 Weekly Plan", "🍳 My Dishes", "🛒 Grocery List")
+    val tabs = listOf(
+        "Weekly Plan" to Icons.Rounded.CalendarMonth,
+        "My Dishes" to Icons.Rounded.Restaurant,
+        "Grocery List" to Icons.Rounded.ShoppingCart
+    )
 
     var showAddDishDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Meal Planner & Randomizer") },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
-                }
+            DevControlsTopBar(
+                title = "Meal Planner & Randomizer",
+                onBack = onBack
             )
         },
         floatingActionButton = {
@@ -61,7 +76,7 @@ fun MealPlannerScreen(onBack: () -> Unit) {
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
-                    Text("➕", fontSize = 20.sp)
+                    Icon(Icons.Rounded.Add, contentDescription = "Add Dish")
                 }
             }
         }
@@ -73,10 +88,11 @@ fun MealPlannerScreen(onBack: () -> Unit) {
         ) {
             // Tab Selector Row
             TabRow(selectedTabIndex = selectedTab) {
-                tabs.forEachIndexed { index, title ->
+                tabs.forEachIndexed { index, (title, icon) ->
                     Tab(
                         selected = selectedTab == index,
                         onClick = { selectedTab = index },
+                        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         text = { Text(title, fontWeight = FontWeight.Medium) }
                     )
                 }
@@ -153,7 +169,7 @@ private fun WeeklyPlanTab(
                     onClick = onReRollAll,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF00796B))
                 ) {
-                    Text("🔄", fontSize = 16.sp)
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Roll Week")
                 }
@@ -209,14 +225,25 @@ private fun DayCard(
                 Text(day, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 if (totalCalories > 0) {
                     Column(horizontalAlignment = Alignment.End) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "$totalCalories kcal",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Text(
-                            text = "🔥 $totalCalories kcal",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "🍗 ${totalProtein}g P  •  🍞 ${totalCarbs}g C  •  🥑 ${totalFats}g F",
+                            text = "${totalProtein}g P  •  ${totalCarbs}g C  •  ${totalFats}g F",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -225,11 +252,11 @@ private fun DayCard(
             }
             Spacer(Modifier.height(12.dp))
 
-            MealSlotRow("🍳 Breakfast", dayPlan.breakfastDishId, allDishes, "Breakfast", onReRollSlot, onManualSelect)
+            MealSlotRow("Breakfast", Icons.Rounded.WbTwilight, dayPlan.breakfastDishId, allDishes, "Breakfast", onReRollSlot, onManualSelect)
             Divider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-            MealSlotRow("☀️ Lunch", dayPlan.lunchDishId, allDishes, "Lunch", onReRollSlot, onManualSelect)
+            MealSlotRow("Lunch", Icons.Rounded.WbSunny, dayPlan.lunchDishId, allDishes, "Lunch", onReRollSlot, onManualSelect)
             Divider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-            MealSlotRow("🌙 Dinner", dayPlan.dinnerDishId, allDishes, "Dinner", onReRollSlot, onManualSelect)
+            MealSlotRow("Dinner", Icons.Rounded.NightsStay, dayPlan.dinnerDishId, allDishes, "Dinner", onReRollSlot, onManualSelect)
         }
     }
 }
@@ -237,6 +264,7 @@ private fun DayCard(
 @Composable
 private fun MealSlotRow(
     label: String,
+    icon: ImageVector,
     assignedId: String?,
     allDishes: List<Dish>,
     mealType: String,
@@ -254,7 +282,18 @@ private fun MealSlotRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(2.dp))
             Box {
                 Text(
@@ -281,7 +320,7 @@ private fun MealSlotRow(
         }
 
         IconButton(onClick = { onReRollSlot(mealType) }) {
-            Text("🔄", fontSize = 18.sp)
+            Icon(Icons.Rounded.Refresh, contentDescription = "Re-roll $mealType")
         }
     }
 }
@@ -335,14 +374,14 @@ private fun DishItemCard(dish: Dish, onDelete: () -> Unit) {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "${dish.course} • ⏱️ ${dish.prepTimeMin} mins • 🔥 ${dish.calories} kcal",
+                    text = "${dish.course} • ${dish.prepTimeMin} mins • ${dish.calories} kcal",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (dish.calories > 0 || dish.proteinGrams > 0) {
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "🍗 ${dish.proteinGrams}g Protein  •  🍞 ${dish.carbsGrams}g Carbs  •  🥑 ${dish.fatsGrams}g Fats",
+                        text = "${dish.proteinGrams}g Protein  •  ${dish.carbsGrams}g Carbs  •  ${dish.fatsGrams}g Fats",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -358,7 +397,11 @@ private fun DishItemCard(dish: Dish, onDelete: () -> Unit) {
                 }
             }
             IconButton(onClick = onDelete) {
-                Text("🗑️", fontSize = 18.sp)
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Delete ${dish.name}",
+                    tint = MaterialTheme.colorScheme.error
+                )
             }
         }
     }

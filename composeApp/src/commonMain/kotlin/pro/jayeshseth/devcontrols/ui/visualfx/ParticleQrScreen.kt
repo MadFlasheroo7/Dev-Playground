@@ -72,6 +72,30 @@ private enum class QrPalette(val label: String, val colors: List<Color>, val sca
     RAINBOW("Rainbow", listOf(Color(0xFFFF1744), Color(0xFFFF9100), Color(0xFFFFEA00), Color(0xFF00E676), Color(0xFF2979FF), Color(0xFF651FFF)), Color(0xFF101020))
 }
 
+// Color Distribution Mode
+private enum class QrColorStyle(val label: String) {
+    GRADIENT("Smooth Gradient"),
+    STRIPES("Color Stripes")
+}
+
+private fun sampleQrPaletteColor(
+    colors: List<Color>,
+    fraction: Float,
+    isGradient: Boolean = true
+): Color {
+    if (colors.isEmpty()) return Color.White
+    if (colors.size == 1) return colors[0]
+    val clamped = fraction.coerceIn(0f, 1f)
+    if (!isGradient) {
+        val idx = (clamped * colors.size).toInt().coerceIn(0, colors.size - 1)
+        return colors[idx]
+    }
+    val scaled = clamped * (colors.size - 1)
+    val index = scaled.toInt().coerceIn(0, colors.size - 2)
+    val localFraction = scaled - index
+    return androidx.compose.ui.graphics.lerp(colors[index], colors[index + 1], localFraction)
+}
+
 // Return Physics Animation Mode
 private enum class QrReturnMode(val label: String) {
     SPRING("Spring (Bounce)"),
@@ -141,6 +165,7 @@ fun ParticleQrScreen(onBack: () -> Unit) {
     var isRepulsionMode by remember { mutableStateOf(true) }
     var enableMesh by remember { mutableStateOf(false) }
     var selectedPalette by remember { mutableStateOf(QrPalette.MONOCHROME) }
+    var colorStyle by remember { mutableStateOf(QrColorStyle.GRADIENT) }
 
     // Feature states
     var returnMode by remember { mutableStateOf(QrReturnMode.SPRING) }
@@ -148,7 +173,7 @@ fun ParticleQrScreen(onBack: () -> Unit) {
     var transitionMode by remember { mutableStateOf(QrTransitionMode.SMOOTH_MORPH) }
     var renderMode by remember { mutableStateOf(QrRenderMode.MODULE_GRID) }
     var lockFinderPatterns by remember { mutableStateOf(true) }
-    var showScannablePlate by remember { mutableStateOf(true) }
+    var showScannablePlate by remember { mutableStateOf(false) }
     var interactionMode by remember { mutableStateOf(QrInteractionMode.TAP_DRAG) }
     var qrSizeScale by remember { mutableFloatStateOf(0.85f) }
     var returnSpeedScale by remember { mutableFloatStateOf(1.0f) }
@@ -174,7 +199,7 @@ fun ParticleQrScreen(onBack: () -> Unit) {
     }
 
     // QR Particle Calculation & Transition Animation
-    LaunchedEffect(size, debouncedQrInput, renderMode, densityStep, selectedPalette, qrSizeScale, forceRegenTrigger) {
+    LaunchedEffect(size, debouncedQrInput, renderMode, densityStep, selectedPalette, colorStyle, qrSizeScale, forceRegenTrigger) {
         if (size == IntSize.Zero || debouncedQrInput.isEmpty()) {
             particles = emptyList()
             return@LaunchedEffect
@@ -207,8 +232,8 @@ fun ParticleQrScreen(onBack: () -> Unit) {
                         val tx = startLeft + (c + 0.5f) * moduleSize
                         val ty = startTop + (r + 0.5f) * moduleSize
                         val isFinder = qrMatrix.isFinderPattern(r, c)
-                        val colorIdx = ((c.toFloat() / qrModulesCount) * paletteColors.size).toInt().coerceIn(0, paletteColors.size - 1)
-                        val color = paletteColors[colorIdx]
+                        val frac = if (qrModulesCount > 1) (c.toFloat() / (qrModulesCount - 1)).coerceIn(0f, 1f) else 0f
+                        val color = sampleQrPaletteColor(paletteColors, frac, isGradient = (colorStyle == QrColorStyle.GRADIENT))
                         newTargets.add(QrTargetPoint(tx, ty, isFinder, color))
                     }
                 }
@@ -252,8 +277,8 @@ fun ParticleQrScreen(onBack: () -> Unit) {
                         val gridCol = ((x.toFloat() / bmpW) * qrModulesCount).toInt().coerceIn(0, qrModulesCount - 1)
                         val gridRow = ((y.toFloat() / bmpH) * qrModulesCount).toInt().coerceIn(0, qrModulesCount - 1)
                         val isFinder = qrMatrix.isFinderPattern(gridRow, gridCol)
-                        val colorIdx = ((x.toFloat() / bmpW) * paletteColors.size).toInt().coerceIn(0, paletteColors.size - 1)
-                        val color = paletteColors[colorIdx]
+                        val frac = if (bmpW > 1) (x.toFloat() / (bmpW - 1)).coerceIn(0f, 1f) else 0f
+                        val color = sampleQrPaletteColor(paletteColors, frac, isGradient = (colorStyle == QrColorStyle.GRADIENT))
                         newTargets.add(QrTargetPoint(tx, ty, isFinder, color))
                     }
                     x += densityStep
@@ -635,7 +660,15 @@ fun ParticleQrScreen(onBack: () -> Unit) {
 
                         for (p in currentParticles) {
                             val drawColor = if (isPlate) {
-                                if (selectedPalette == QrPalette.MONOCHROME) Color.Black else selectedPalette.scannableDarkColor
+                                if (selectedPalette == QrPalette.MONOCHROME) {
+                                    Color.Black
+                                } else {
+                                    Color(
+                                        red = (p.color.red * 0.32f).coerceIn(0f, 0.35f),
+                                        green = (p.color.green * 0.32f).coerceIn(0f, 0.35f),
+                                        blue = (p.color.blue * 0.32f).coerceIn(0f, 0.35f)
+                                    )
+                                }
                             } else {
                                 p.color
                             }
@@ -657,19 +690,6 @@ fun ParticleQrScreen(onBack: () -> Unit) {
                             }
                         }
 
-                        // Visual guide for touch radius
-                        pointerPos?.let { pos ->
-                            drawCircle(
-                                color = if (isRepulsionMode) Color(0xFFFF007F).copy(alpha = 0.08f) else Color(0xFF00E5FF).copy(alpha = 0.08f),
-                                radius = interactionRadius,
-                                center = pos
-                            )
-                            drawCircle(
-                                color = if (isRepulsionMode) Color(0xFFFF007F).copy(alpha = 0.35f) else Color(0xFF00E5FF).copy(alpha = 0.35f),
-                                radius = 6f,
-                                center = pos
-                            )
-                        }
                     }
             )
 
@@ -1034,6 +1054,38 @@ fun ParticleQrScreen(onBack: () -> Unit) {
                                         fontSize = 12.sp
                                     )
                                 }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Color Distribution Mode (Smooth Gradient vs Color Stripes)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (style in QrColorStyle.entries) {
+                            val selected = colorStyle == style
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        colorStyle = style
+                                        forceRegenTrigger++
+                                    },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color(0xFF1E1E2E),
+                                border = BorderStroke(1.dp, if (selected) Color(0xFF00E5FF) else Color(0xFF334155))
+                            ) {
+                                Text(
+                                    text = style.label,
+                                    color = if (selected) Color(0xFF00E5FF) else Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
                             }
                         }
                     }

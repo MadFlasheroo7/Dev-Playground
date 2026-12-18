@@ -46,6 +46,7 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
+            implementation(compose.materialIconsExtended)
             implementation(compose.ui)
             implementation(libs.kotlinx.browser)
         }
@@ -55,16 +56,21 @@ kotlin {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.kotlinx.datetime)
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.litertlm.jvm)
+            implementation(project(":learn-kubriko"))
         }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
+            implementation(compose.materialIconsExtended)
             implementation(compose.ui)
             implementation(compose.animation)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.datetime) // multiplatform date/time (replaces java.util.Calendar etc. for wasm)
+            implementation(libs.ktor.client.core)
             implementation(project.dependencies.platform(libs.kotlincrypto.hash.bom))
             implementation(libs.kotlincrypto.md)
             implementation(libs.kotlincrypto.sha1)
@@ -72,6 +78,7 @@ kotlin {
             implementation(project(":media"))
             implementation(project(":shader-engine"))
             implementation(project(":bottomsheet"))
+            implementation(project(":dynamic-delivery"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -96,10 +103,14 @@ kotlin {
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.work.runtime.ktx)
             implementation(libs.kotlinx.coroutines.android)
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.litertlm.android)
             implementation(libs.libadb.android)
             implementation(libs.sun.security.android)
             implementation(libs.conscrypt.android)
             implementation(project(":audio-studio"))
+            implementation(project(":remote-compose-lab"))
+            implementation(project(":learn-kubriko"))
         }
     }
 }

@@ -53,11 +53,30 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Declarative Compose container for Pure Canvas transitions.
+ * Declarative container for 100% shader-free visual transitions between two Composable views.
  *
- * Runs 100% shader-free using Compose DrawScope geometry, [clipPath], [clipRect],
- * and layer blending with zero AGSL or JNI requirements, ensuring universal
- * compatibility down to Android 5.0 (API 21+), Desktop JVM, iOS, and Web.
+ * Executes transitions using Compose vector geometry, clipping paths ([clipPath], [clipRect]),
+ * and layer transformations with zero AGSL, JNI, or GPU shader requirements. Provides complete universal
+ * compatibility across Android 5.0+ (API 21+), Desktop JVM, iOS, and Web.
+ *
+ * Features built-in gestures for interactive horizontal scrubbing with spring-snap animations.
+ *
+ * Example:
+ * ```kotlin
+ * CanvasTransitionLayout(
+ *     progress = progress,
+ *     preset = TransitionPreset.CIRCULAR_IRIS,
+ *     fromContent = { OutgoingScreen() },
+ *     toContent = { IncomingScreen() }
+ * )
+ * ```
+ *
+ * @param progress Transition progress between `0.0f` (100% [fromContent]) and `1.0f` (100% [toContent]).
+ * @param preset The [TransitionPreset] specifying the geometric pattern (Iris, Radar sweep, Slats, Door swing, Mesh, etc.).
+ * @param modifier The layout modifier applied to the transition container.
+ * @param onProgressChange Optional callback invoked when the user interactively scrubs the transition.
+ * @param fromContent Composable slot representing the outgoing view.
+ * @param toContent Composable slot representing the incoming view.
  */
 @Composable
 fun CanvasTransitionLayout(
@@ -777,6 +796,166 @@ fun CanvasTransitionLayout(
                                             drawLayer(layerA)
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    CanvasTransitionType.CUBE_PUSH_3D -> {
+                        val splitX = size.width * (1f - currentP)
+                        // Face A: compressing horizontally toward left edge with hinge darkening
+                        if (splitX > 1f) {
+                            val scaleA = (splitX / size.width).coerceIn(0.01f, 1f)
+                            clipRect(0f, 0f, splitX, size.height) {
+                                scale(scaleX = scaleA, scaleY = 1f - currentP * 0.14f, pivot = Offset(0f, size.height / 2f)) {
+                                    drawLayer(layerA)
+                                }
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = currentP * 0.55f)),
+                                        startX = 0f,
+                                        endX = splitX
+                                    ),
+                                    size = Size(splitX, size.height)
+                                )
+                            }
+                        }
+                        // Face B: expanding horizontally from split edge to right edge
+                        val widthB = size.width - splitX
+                        if (widthB > 1f && currentP > 0.001f) {
+                            val scaleB = (widthB / size.width).coerceIn(0.01f, 1f)
+                            clipRect(splitX, 0f, size.width, size.height) {
+                                scale(scaleX = scaleB, scaleY = 1f - (1f - currentP) * 0.14f, pivot = Offset(size.width, size.height / 2f)) {
+                                    drawLayer(layerB)
+                                }
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(Color.Black.copy(alpha = (1f - currentP) * 0.55f), Color.Transparent),
+                                        startX = splitX,
+                                        endX = size.width
+                                    ),
+                                    topLeft = Offset(splitX, 0f),
+                                    size = Size(widthB, size.height)
+                                )
+                            }
+                        }
+                        drawLine(
+                            color = Color(0xFF38BDF8).copy(alpha = sin(currentP * PI.toFloat()) * 0.6f),
+                            start = Offset(splitX, 0f),
+                            end = Offset(splitX, size.height),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                    }
+
+                    CanvasTransitionType.CHECKERBOARD_FLIP_3D -> {
+                        val cols = 6
+                        val rows = 8
+                        val tileW = size.width / cols
+                        val tileH = size.height / rows
+                        for (r in 0 until rows) {
+                            for (c in 0 until cols) {
+                                val delay = ((r + c).toFloat() / (rows + cols)) * 0.55f
+                                val tileP = ((currentP - delay) / 0.45f).coerceIn(0f, 1f)
+                                val cosA = cos(tileP * PI.toFloat())
+                                val absCos = kotlin.math.abs(cosA).coerceAtLeast(0.05f)
+                                val left = c * tileW
+                                val top = r * tileH
+                                val pivot = Offset(left + tileW / 2f, top + tileH / 2f)
+
+                                clipRect(left, top, left + tileW + 0.5f, top + tileH + 0.5f) {
+                                    scale(scaleX = absCos, scaleY = 1f, pivot = pivot) {
+                                        if (cosA >= 0f) drawLayer(layerA) else if (currentP > 0.001f) drawLayer(layerB)
+                                    }
+                                    val shade = (1f - absCos) * 0.5f
+                                    if (shade > 0.01f) {
+                                        drawRect(
+                                            color = Color.Black.copy(alpha = shade),
+                                            topLeft = Offset(left, top),
+                                            size = Size(tileW, tileH)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    CanvasTransitionType.STARBURST_IRIS -> {
+                        drawLayer(layerA)
+                        if (currentP > 0.001f) {
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val maxR = hypot(size.width, size.height) * 0.85f
+                            val points = 10
+                            val outerR = currentP * maxR
+                            val innerR = outerR * 0.52f
+                            val spin = currentP * (PI.toFloat() * 0.65f)
+
+                            val starPath = Path().apply {
+                                val totalVerts = points * 2
+                                for (i in 0 until totalVerts) {
+                                    val r = if (i % 2 == 0) outerR else innerR
+                                    val a = spin + i * (PI.toFloat() / points)
+                                    val px = cx + cos(a) * r
+                                    val py = cy + sin(a) * r
+                                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                                }
+                                close()
+                            }
+                            clipPath(starPath) {
+                                drawLayer(layerB)
+                            }
+                            drawPath(
+                                path = starPath,
+                                color = Color(0xFFFBBF24).copy(alpha = (1f - currentP * 0.5f).coerceIn(0f, 1f)),
+                                style = Stroke(width = 2.5.dp.toPx())
+                            )
+                        }
+                    }
+
+                    CanvasTransitionType.INK_BLOT_SPREAD -> {
+                        drawLayer(layerA)
+                        if (currentP > 0.001f) {
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val maxR = hypot(size.width, size.height) * 0.72f
+                            val baseR = currentP * maxR
+                            val steps = 48
+                            val blotPath = Path().apply {
+                                for (i in 0 until steps) {
+                                    val theta = (i.toFloat() / steps) * (2f * PI.toFloat())
+                                    val organic = 1f + 0.18f * sin(theta * 5f + currentP * 4f) +
+                                        0.10f * cos(theta * 9f - currentP * 3f)
+                                    val r = baseR * organic
+                                    val px = cx + cos(theta) * r
+                                    val py = cy + sin(theta) * r
+                                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                                }
+                                close()
+                            }
+                            clipPath(blotPath) {
+                                drawLayer(layerB)
+                            }
+                            drawPath(
+                                path = blotPath,
+                                color = Color(0xFF818CF8).copy(alpha = 0.45f * (1f - currentP)),
+                                style = Stroke(width = 4.dp.toPx())
+                            )
+                        }
+                    }
+
+                    CanvasTransitionType.OPPOSITE_INTERLEAVED_BLINDS -> {
+                        drawLayer(layerA)
+                        if (currentP > 0.001f) {
+                            val strips = 10
+                            val stripH = size.height / strips
+                            for (i in 0 until strips) {
+                                val top = i * stripH
+                                val fromLeft = (i % 2 == 0)
+                                val span = size.width * currentP
+                                val left = if (fromLeft) 0f else (size.width - span)
+                                val right = if (fromLeft) span else size.width
+                                clipRect(left, top, right, top + stripH + 0.5f) {
+                                    drawLayer(layerB)
                                 }
                             }
                         }

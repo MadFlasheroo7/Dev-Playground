@@ -34,6 +34,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurCircular
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.FilterVintage
+import androidx.compose.material.icons.rounded.Landscape
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material.icons.rounded.Water
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -42,18 +52,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.vector.ImageVector
+import pro.jayeshseth.devcontrols.ui.components.DevControlsTopBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -173,34 +179,10 @@ fun LiveWallpaperScreen(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Live Wallpaper Engine",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "WallpaperService • Hardware Canvas • Monet",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Text(
-                            text = "<",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+            DevControlsTopBar(
+                title = "Live Wallpaper Engine",
+                subtitle = "WallpaperService • Hardware Canvas • Monet",
+                onBack = onBack
             )
         }
     ) { padding ->
@@ -358,7 +340,11 @@ fun LiveWallpaperScreen(onBack: () -> Unit) {
                     containerColor = MaterialTheme.colorScheme.primary
                 )
             ) {
-                Text("▶", fontSize = 16.sp)
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Apply as System Wallpaper",
@@ -410,9 +396,11 @@ fun LiveWallpaperScreen(onBack: () -> Unit) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = scene.icon,
-                                    fontSize = 24.sp
+                                Icon(
+                                    imageVector = scene.vectorIcon(),
+                                    contentDescription = null,
+                                    tint = Color(scene.accentColorHex),
+                                    modifier = Modifier.size(24.dp)
                                 )
                                 Box(
                                     modifier = Modifier
@@ -711,4 +699,15 @@ fun LiveWallpaperScreen(onBack: () -> Unit) {
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+}
+
+private fun WallpaperSceneType.vectorIcon(): ImageVector = when (this) {
+    WallpaperSceneType.DEEP_NEBULA -> Icons.Rounded.AutoAwesome
+    WallpaperSceneType.EVENT_HORIZON -> Icons.Rounded.BlurCircular
+    WallpaperSceneType.SAKURA_DUSK -> Icons.Rounded.FilterVintage
+    WallpaperSceneType.NEO_TOKYO -> Icons.Rounded.Bolt
+    WallpaperSceneType.HYPERSPACE_4D -> Icons.Rounded.ViewInAr
+    WallpaperSceneType.EULERIAN_FLUID -> Icons.Rounded.Water
+    WallpaperSceneType.MATRIX_RAIN -> Icons.Rounded.Code
+    WallpaperSceneType.AURORA_BOREALIS -> Icons.Rounded.Landscape
 }

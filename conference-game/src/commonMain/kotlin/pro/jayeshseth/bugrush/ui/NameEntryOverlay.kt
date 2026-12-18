@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -39,8 +41,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -52,7 +56,9 @@ fun NameEntryOverlay(
     onConfirmName: (String) -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
-    var currentName by remember { mutableStateOf(playerHandle.ifBlank { "Dev_Kotlin_42" }) }
+    var currentName by remember(playerHandle) { mutableStateOf(playerHandle) }
+    var showValidationError by remember { mutableStateOf(false) }
+    val isNameValid = currentName.trim().length >= 2
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
@@ -73,8 +79,11 @@ fun NameEntryOverlay(
             .background(Color(0xE60D1117))
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
-                    val finalName = currentName.trim().ifBlank { "Dev_Kotlin_42" }
-                    onConfirmName(finalName)
+                    if (isNameValid) {
+                        onConfirmName(currentName.trim())
+                    } else {
+                        showValidationError = true
+                    }
                     true
                 } else {
                     false
@@ -119,16 +128,36 @@ fun NameEntryOverlay(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Text Input Field
             OutlinedTextField(
                 value = currentName,
                 onValueChange = { input ->
                     if (input.length <= 18) {
                         currentName = input
                         onUpdatePlayerHandle(input)
+                        if (input.trim().length >= 2) {
+                            showValidationError = false
+                        }
                     }
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (isNameValid) {
+                            onConfirmName(currentName.trim())
+                        } else {
+                            showValidationError = true
+                        }
+                    }
+                ),
+                placeholder = {
+                    Text(
+                        text = "ENTER YOUR HANDLE...",
+                        color = Color(0xFF546E7A),
+                        fontFamily = ArcadeTheme.pixelHeader,
+                        fontSize = 14.sp
+                    )
+                },
                 textStyle = androidx.compose.ui.text.TextStyle(
                     fontFamily = ArcadeTheme.pixelHeader,
                     fontSize = 16.sp,
@@ -138,7 +167,19 @@ fun NameEntryOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
-                    .onFocusChanged { onTextFieldFocusChanged(it.isFocused) },
+                    .onFocusChanged { onTextFieldFocusChanged(it.isFocused) }
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
+                            if (isNameValid) {
+                                onConfirmName(currentName.trim())
+                            } else {
+                                showValidationError = true
+                            }
+                            true
+                        } else {
+                            false
+                        }
+                    },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color(0xFF00E5FF),
                     unfocusedTextColor = Color.White,
@@ -149,18 +190,36 @@ fun NameEntryOverlay(
                 )
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            if (showValidationError && !isNameValid) {
+                Text(
+                    text = "⚠️ OPERATOR HANDLE REQUIRED (MIN 2 CHARS)",
+                    color = Color(0xFFFF5252),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = ArcadeTheme.pixelHeader,
+                    letterSpacing = 0.8.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Confirm & Deploy Button
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(buttonGlow)
-                    .border(2.dp, Color.White, RoundedCornerShape(14.dp))
+                    .background(if (isNameValid) buttonGlow else Color(0xFF263238))
+                    .border(
+                        width = if (isNameValid) 2.dp else 1.dp,
+                        color = if (isNameValid) Color.White else Color(0xFF37474F),
+                        shape = RoundedCornerShape(14.dp)
+                    )
                     .clickable {
-                        val finalName = currentName.trim().ifBlank { "Dev_Kotlin_42" }
-                        onConfirmName(finalName)
+                        if (isNameValid) {
+                            onConfirmName(currentName.trim())
+                        } else {
+                            showValidationError = true
+                        }
                     }
                     .padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center
@@ -172,7 +231,7 @@ fun NameEntryOverlay(
                     Text(text = "⚡", fontSize = 18.sp)
                     Text(
                         text = "COMMENCE DROP (ENTER)",
-                        color = Color(0xFF0A0E17),
+                        color = if (isNameValid) Color(0xFF0A0E17) else Color(0xFF78909C),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = ArcadeTheme.pixelHeader,

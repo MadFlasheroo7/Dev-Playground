@@ -40,6 +40,19 @@ class TriviaShardVoxelActor(
     override fun update(deltaTimeInMilliseconds: Int) {
         if (isCollected) return
         animTime += deltaTimeInMilliseconds * 0.0035f
+        body.position = SceneOffset(posX.sceneUnit, posY.sceneUnit)
+        drawingOrder = -(posX + posY)
+    }
+
+    fun pullTowards(targetX: Float, targetY: Float, speed: Float) {
+        if (isCollected) return
+        val dx = targetX - posX
+        val dy = targetY - posY
+        val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (dist > 5f) {
+            posX += (dx / dist) * speed
+            posY += (dy / dist) * speed
+        }
     }
 
     fun emitVoxelCuboids(): List<VoxelCuboid> {

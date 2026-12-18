@@ -54,7 +54,7 @@ import pro.jayeshseth.bugrush.leaderboard.LeaderboardEntry
 fun AttractOverlay(
     leaderboardEntries: List<LeaderboardEntry>,
     selectedArchetype: PlayerArchetype = PlayerArchetype.CYBER_CODER,
-    playerHandle: String = "Dev_Kotlin_42",
+    playerHandle: String = "",
     onUpdatePlayerHandle: (String) -> Unit = {},
     onTextFieldFocusChanged: (Boolean) -> Unit = {},
     onSelectArchetype: (PlayerArchetype) -> Unit = {},
@@ -414,7 +414,7 @@ fun AttractOverlay(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Controls: WASD: Move • Aim + Shoot: Mouse / Space • Dash: RMB / C / E • Tab / R: Camera • Z / O: Zoom • Ctrl: Guns • Shift: Buffs • M: Audio",
+                text = "Controls: WASD: Move • Aim + Shoot: Mouse / Space • Dash: RMB / C / E • Tab / R: Camera • Z / O: Zoom • M: Audio",
                 color = Color(0xFF78909C),
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center
@@ -434,7 +434,7 @@ fun AttractOverlayPreview() {
             LeaderboardEntry(playerName = "ComposeChampion", score = 8400, gemsCollected = 15, triviaCorrect = 3, triviaAttempted = 4, highestMultiplier = 2, timestamp = 1700000000000L)
         ),
         selectedArchetype = PlayerArchetype.CYBER_CODER,
-        playerHandle = "Dev_Kotlin_42",
+        playerHandle = "OPERATOR",
         onUpdatePlayerHandle = {},
         onTextFieldFocusChanged = {},
         onSelectArchetype = {},

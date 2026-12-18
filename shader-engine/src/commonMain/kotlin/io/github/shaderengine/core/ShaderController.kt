@@ -15,21 +15,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
-import io.github.shaderengine.sensor.PlatformMotionManager
-import io.github.shaderengine.sensor.rememberPlatformMotionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates frame-accurate uniforms, physics animations, and sensory drivers.
+ * Coordinates frame-accurate uniforms and physics animations.
+ * Universal inputs (time, pointer, velocity, strength) are managed directly.
+ * Custom orientations or sensory inputs can be supplied dynamically via [uniformBuffer].
  * All states are backed by Compose snapshot primitives so that reading them inside
  * draw/layer phases triggers NO recomposition cycles.
  */
 @Stable
 class ShaderController(
     val shaderSource: String,
-    private val scope: CoroutineScope,
-    val motionManager: PlatformMotionManager? = null
+    private val scope: CoroutineScope
 ) {
     val platformShader = PlatformRuntimeShader(shaderSource)
     val uniformBuffer = UniformBuffer(platformShader)
@@ -44,14 +43,6 @@ class ShaderController(
 
     /** Instantaneous velocity vector of the pointer in px/s. */
     var pointerVelocity by mutableStateOf(Offset.Zero)
-        private set
-
-    /** Gyroscope / tilt sensor vector (e.g. pitch, roll). */
-    var gyroVector by mutableStateOf(Offset.Zero)
-        private set
-
-    /** Hardware motion / device tilt in radians (pitch, roll). */
-    var tilt by mutableStateOf(Offset.Zero)
         private set
 
     /** Spring-smoothed pointer position for organic fluid / ferrofluid inertia. */
@@ -70,9 +61,6 @@ class ShaderController(
     ) {
         rawPointer = position
         pointerVelocity = velocity
-        if (bounds != Offset.Zero) {
-            motionManager?.onPointerParallax(position, bounds)
-        }
         scope.launch {
             strengthAnim.animateTo(
                 targetValue = if (isPressed) 1f else 0f,
@@ -105,18 +93,6 @@ class ShaderController(
         }
     }
 
-    fun updateGyro(roll: Float, pitch: Float) {
-        val o = Offset(roll, pitch)
-        gyroVector = o
-        tilt = o
-    }
-
-    fun updateTilt(roll: Float, pitch: Float) {
-        val o = Offset(roll, pitch)
-        tilt = o
-        gyroVector = o
-    }
-
     /**
      * Continuous frame loop that drives [timeSeconds] via [withFrameNanos].
      */
@@ -126,26 +102,37 @@ class ShaderController(
             withFrameNanos { frameNanos ->
                 if (startNanos < 0L) startNanos = frameNanos
                 timeSeconds = (frameNanos - startNanos) / 1_000_000_000f
-                motionManager?.let {
-                    tilt = it.tilt
-                    gyroVector = it.tilt
-                }
             }
         }
     }
 }
 
 /**
- * Remembers a [ShaderController] tied to the Composable lifecycle.
+ * Creates and remembers a [ShaderController] tied to the Composable lifecycle.
+ *
+ * Automatically manages the high-precision animation clock loop, uniform buffer bindings,
+ * pointer tracking, and platform runtime shader compilation.
+ *
+ * Example:
+ * ```kotlin
+ * val controller = rememberShaderController(MyPreset.SHADER_CODE)
+ *
+ * // Dynamically update custom uniforms outside the draw phase
+ * LaunchedEffect(tintColor) {
+ *     controller.uniformBuffer.vec3("uTint", tintColor.red, tintColor.green, tintColor.blue)
+ * }
+ * ```
+ *
+ * @param shaderSource The AGSL/SkSL source code to compile and evaluate.
+ * @param autoRunClock Initial state of the animation clock loop (defaults to `true`).
  */
 @Composable
 fun rememberShaderController(
     shaderSource: String,
-    autoRunClock: Boolean = true,
-    motionManager: PlatformMotionManager? = rememberPlatformMotionManager()
+    autoRunClock: Boolean = true
 ): ShaderController {
     val scope = rememberCoroutineScope()
-    val controller = remember(shaderSource, motionManager) { ShaderController(shaderSource, scope, motionManager) }
+    val controller = remember(shaderSource) { ShaderController(shaderSource, scope) }
     if (autoRunClock) {
         LaunchedEffect(controller) {
             controller.runClockLoop()

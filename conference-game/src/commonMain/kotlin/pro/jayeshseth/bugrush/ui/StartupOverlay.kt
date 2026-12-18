@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +22,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,11 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,35 +57,45 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-// ── Arcade CRT Color Palette ───────────────────────────────────────────────────
-private val CrtBackground = Color(0xFF1A1A3E)
-private val CrtBackgroundDark = Color(0xFF0E0E2A)
-private val ArcadeOrange = Color(0xFFFF8C00)
-private val ArcadeAmber = Color(0xFFFFAA00)
-private val ArcadeWhite = Color(0xFFE0E0E0)
-private val ArcadeCyan = Color(0xFF00E5FF)
-private val ArcadeGreen = Color(0xFF00E676)
-private val ArcadeRed = Color(0xFFFF4444)
-private val ArcadeDimWhite = Color(0xFF888899)
+// ── Vibrant Cyberpunk Neon Palette ───────────────────────────────────────────
+private val NeonCyan = Color(0xFF00E5FF)
+private val NeonGreen = Color(0xFF00E676)
+private val NeonAmber = Color(0xFFFFAB00)
+private val NeonRed = Color(0xFFFF1744)
+private val DarkSurface = Color(0xDD0E1424)
+private val CardBorder = Color(0xFF1E2D4A)
+private val CrtBackground = Color(0xFF070B14)
+private val ArcadeWhite = Color(0xFFF0F4FF)
+private val TextMuted = Color(0xFF8B9BB4)
 private val ArcadeGold = Color(0xFFFFD700)
 private val ArcadeSilver = Color(0xFFC0C0C0)
 private val ArcadeBronze = Color(0xFFCD7F32)
 
+private data class CyberParticle(
+    val xRatio: Float,
+    val speed: Float,
+    val size: Float,
+    val colorIndex: Int
+)
+
 /**
- * Classic arcade CRT-style startup screen.
+ * Cyberpunk High-Tech "Gamery" Home Screen overlay.
  *
- * No cards, no panels, no borders, no rounded corners. Just raw CRT phosphor text
- * on a dark indigo background with scanline overlay, exactly like a real arcade cabinet
- * attract screen from the 80s/90s.
- *
- * Layout:
- * - Left side: 1UP / HI-SCORE / 2UP header, title, cursor menu, credits, hotkeys
- * - Right side: 3D voxel diorama (borderless, integrated into CRT screen)
+ * Features:
+ * - Cyber HUD Header with 1UP, 2UP, [ HI-SCORE: 000000 ], and CREDITS
+ * - Dynamic chromatic cyber title with animated pulse & "// ARCADE CYBER EDITION v2.5" badge
+ * - 3-Card Interactive Tech Menu:
+ *   1. "⚡ DEPLOY OPERATOR" (Launches name entry / gameplay)
+ *   2. "📖 FIELD CODEX" (Interactive 3D field manual)
+ *   3. "🏆 HALL OF FAME" (Arcade leaderboard)
+ * - Live Combat Holo-Diorama with rotating radar sweep lines, laser tracers/sparks, and cyber HUD chips
+ * - Upward drifting cyber matrix particles with CRT scanline and vignette overlay
  */
 @Composable
 fun StartupOverlay(
     leaderboardEntries: List<LeaderboardEntry>,
     onStartGame: () -> Unit,
+    onOpenCodex: () -> Unit = {},
     isLeaderboardOpen: Boolean = false,
     onToggleLeaderboard: ((Boolean) -> Unit)? = null,
     selectedMenuItem: Int = 0,
@@ -100,41 +115,24 @@ fun StartupOverlay(
         onSelectMenuItem?.invoke(idx)
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "arcade_crt")
+    val infiniteTransition = rememberInfiniteTransition(label = "cyber_arcade")
 
-    // Blinking cursor / INSERT COIN flash (on 500ms, off 500ms)
+    // Blinking cursor / status flash (500ms cycle)
     val blinkAlpha by infiniteTransition.animateFloat(
         initialValue = 1f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(tween(500, easing = LinearEasing), RepeatMode.Reverse),
-        label = "blink"
+        label = "cyber_blink"
     )
 
-    // Title color pulse between orange and amber
+    // Breathing glow / title pulse
     val titlePulse by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Reverse),
-        label = "title_pulse"
+        label = "cyber_pulse"
     )
 
-    // Diorama 360° continuous rotation
-    val dioramaRotationAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 2f * PI.toFloat(),
-        animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing), RepeatMode.Restart),
-        label = "diorama_rotation"
-    )
-
-    // Scanline scroll offset for subtle movement
-    val scanlineOffset by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
-        label = "scanline_scroll"
-    )
-
-    val titleColor = lerp(ArcadeOrange, ArcadeAmber, titlePulse)
     val highScore = leaderboardEntries.maxOfOrNull { it.score } ?: 0
 
     Box(
@@ -142,197 +140,246 @@ fun StartupOverlay(
             .fillMaxSize()
             .background(CrtBackground)
     ) {
-        // ── CRT Phosphor Grid Background (Authentic arcade monitor aesthetic) ───
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val gridStep = 44f
-            val gridColor = Color(0x224455AA)
-            var gx = 0f
-            while (gx < size.width) {
-                drawLine(
-                    color = gridColor,
-                    start = Offset(gx, 0f),
-                    end = Offset(gx, size.height),
-                    strokeWidth = 1f
-                )
-                gx += gridStep
-            }
-            var gy = 0f
-            while (gy < size.height) {
-                drawLine(
-                    color = gridColor,
-                    start = Offset(0f, gy),
-                    end = Offset(size.width, gy),
-                    strokeWidth = 1f
-                )
-                gy += gridStep
-            }
-        }
+        // ── Cyber Matrix Dust & CRT Grid Background ─────────────────────────
+        CyberMatrixBackground()
 
-        // ── Main Content ────────────────────────────────────────────────────
+        // ── Main UI Layout ──────────────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxSize(),
             horizontalArrangement = if (showLeaderboard) Arrangement.Center else Arrangement.Start
         ) {
             // ════════════════════════════════════════════════════════════════
-            // MAIN TEXT UI (Takes 78% of screen when leaderboard is open)
+            // LEFT COLUMN: Header, Cyber Title, 3 Tech Cards, Bottom Status
             // ════════════════════════════════════════════════════════════════
             Column(
                 modifier = if (showLeaderboard) {
                     Modifier
-                        .fillMaxWidth(0.78f)
+                        .fillMaxWidth(0.85f)
                         .fillMaxHeight()
-                        .padding(horizontal = 24.dp, vertical = 20.dp)
+                        .padding(horizontal = 24.dp, vertical = 18.dp)
                 } else {
                     Modifier
-                        .weight(1f)
+                        .weight(1.05f)
                         .fillMaxHeight()
-                        .padding(horizontal = 32.dp, vertical = 24.dp)
+                        .padding(horizontal = 28.dp, vertical = 20.dp)
                 },
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // ── Top: 1UP / HI-SCORE / 2UP Header ───────────────────────
-                Column(
-                    modifier = Modifier.fillMaxWidth(if (showLeaderboard) 0.95f else 1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                // ── Top: Cyber HUD Header ───────────────────────────────────
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(if (showLeaderboard) 0.95f else 1f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(DarkSurface.copy(alpha = 0.7f))
+                        .border(1.dp, CardBorder, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    // 1UP
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "1UP",
-                            color = ArcadeWhite,
-                            fontSize = 18.sp,
+                            text = "1UP: ",
+                            color = NeonCyan,
+                            fontSize = 13.sp,
                             fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "HI-SCORE",
-                            color = ArcadeRed,
-                            fontSize = 18.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                        Text(
-                            text = "2UP",
+                            text = "00",
                             color = ArcadeWhite,
-                            fontSize = 18.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
+                            fontSize = 13.sp,
+                            fontFamily = ArcadeTheme.pixelHeader
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+
+                    // TOP OPERATOR HI-SCORE in tech bracket format
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF141E34))
+                            .border(1.dp, NeonAmber.copy(alpha = 0.7f + titlePulse * 0.3f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "00",
-                            color = ArcadeWhite,
-                            fontSize = 18.sp,
+                            text = "[ HI-SCORE: %06d ]".format(highScore),
+                            color = NeonAmber,
+                            fontSize = 13.sp,
                             fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
                         )
-                        Text(
-                            text = "%06d".format(highScore),
-                            color = ArcadeWhite,
-                            fontSize = 18.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                        Text(
-                            text = "00",
-                            color = ArcadeWhite,
-                            fontSize = 18.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
+                    }
+
+                    // 2UP & CREDITS
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "2UP: ",
+                                color = TextMuted,
+                                fontSize = 13.sp,
+                                fontFamily = ArcadeTheme.pixelHeader
+                            )
+                            Text(
+                                text = "00",
+                                color = TextMuted,
+                                fontSize = 13.sp,
+                                fontFamily = ArcadeTheme.pixelHeader
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFF101828))
+                                .border(1.dp, NeonGreen.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "CREDITS: 01",
+                                color = NeonGreen,
+                                fontSize = 11.sp,
+                                fontFamily = ArcadeTheme.pixelHeader
+                            )
+                        }
                     }
                 }
 
-                // ── Center: Title + Menu ────────────────────────────────────
+                // ── Center: Title + 3-Card Tech Menu ────────────────────────
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxWidth(if (showLeaderboard) 0.95f else 1f)
                 ) {
-                    // Big chunky arcade title
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "KOTLIN",
-                        color = titleColor,
-                        fontSize = 36.sp,
-                        fontFamily = ArcadeTheme.pixelHeader,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        letterSpacing = 4.sp
-                    )
-                    Text(
-                        text = "BUG RUSH",
-                        color = titleColor,
-                        fontSize = 36.sp,
-                        fontFamily = ArcadeTheme.pixelHeader,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        letterSpacing = 4.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    // Subtitle
-                    Text(
-                        text = "ARCADE REBOOT EDITION",
-                        color = ArcadeCyan,
-                        fontSize = 12.sp,
-                        fontFamily = ArcadeTheme.pixelHeader,
-                        fontWeight = FontWeight.Normal,
-                        textAlign = TextAlign.Center,
-                        letterSpacing = 2.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
                     if (!showLeaderboard) {
-                        // ── Menu Items (text lines with > cursor) ───────────
+                        // Title with chromatic neon gradient & cyber sub-headline
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            horizontalAlignment = Alignment.Start,
-                            modifier = Modifier.fillMaxWidth(0.7f)
+                            modifier = Modifier.padding(start = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            ArcadeMenuItem(
-                                text = "START GAME",
+                            Text(
+                                text = "KOTLIN",
+                                style = TextStyle(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            NeonCyan,
+                                            lerp(NeonCyan, NeonGreen, titlePulse),
+                                            NeonGreen
+                                        )
+                                    ),
+                                    fontSize = 34.sp,
+                                    fontFamily = ArcadeTheme.pixelHeader,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 3.sp
+                                )
+                            )
+                            Text(
+                                text = "BUG RUSH",
+                                style = TextStyle(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            NeonAmber,
+                                            lerp(NeonAmber, NeonRed, titlePulse),
+                                            NeonRed
+                                        )
+                                    ),
+                                    fontSize = 34.sp,
+                                    fontFamily = ArcadeTheme.pixelHeader,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 3.sp
+                                )
+                            )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            // Cyber Sub-headline Badge
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(DarkSurface)
+                                    .border(1.dp, NeonCyan.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "// ARCADE CYBER EDITION v2.5",
+                                    color = NeonCyan,
+                                    fontSize = 11.sp,
+                                    fontFamily = ArcadeTheme.pixelHeader,
+                                    letterSpacing = 1.sp
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // 3-Card Interactive Tech Menu
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(0.95f)
+                        ) {
+                            CyberMenuCard(
+                                title = "DEPLOY OPERATOR",
+                                subCaption = "START MISSION • PURGE SYSTEM BUGS",
+                                iconBadge = "⚡",
+                                keycapBadge = "ENTER / A",
+                                accentColor = NeonGreen,
                                 isSelected = currentMenuItem == 0,
-                                blinkAlpha = blinkAlpha,
+                                pulseFraction = titlePulse,
                                 onClick = {
                                     selectMenu(0)
                                     onStartGame()
                                 }
                             )
-                            ArcadeMenuItem(
-                                text = "LEADERBOARD",
+
+                            CyberMenuCard(
+                                title = "FIELD CODEX",
+                                subCaption = "VISUAL TACTICAL MANUAL • 3D ASSETS",
+                                iconBadge = "📖",
+                                keycapBadge = "C / X",
+                                accentColor = NeonCyan,
                                 isSelected = currentMenuItem == 1,
-                                blinkAlpha = blinkAlpha,
+                                pulseFraction = titlePulse,
                                 onClick = {
                                     selectMenu(1)
+                                    onOpenCodex()
+                                }
+                            )
+
+                            CyberMenuCard(
+                                title = "HALL OF FAME",
+                                subCaption = "HIGH SCORE ARCHIVE • TOP OPERATORS",
+                                iconBadge = "🏆",
+                                keycapBadge = "L / Y",
+                                accentColor = NeonAmber,
+                                isSelected = currentMenuItem == 2,
+                                pulseFraction = titlePulse,
+                                onClick = {
+                                    selectMenu(2)
                                     setShowLeaderboard(true)
                                 }
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
-                        // Blinking INSERT COIN / PRESS START text
-                        Text(
-                            text = "PRESS START",
-                            color = ArcadeAmber.copy(alpha = blinkAlpha),
-                            fontSize = 20.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal,
-                            textAlign = TextAlign.Center,
-                            letterSpacing = 2.sp
-                        )
+                        // Engagement prompt
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 8.dp)
+                        ) {
+                            Text(
+                                text = "▶ PRESS START / ENTER TO ENGAGE",
+                                color = NeonAmber.copy(alpha = 0.5f + blinkAlpha * 0.5f),
+                                fontSize = 12.sp,
+                                fontFamily = ArcadeTheme.pixelHeader,
+                                letterSpacing = 1.sp
+                            )
+                        }
                     } else {
-                        // ── Leaderboard View ────────────────────────────────
+                        // Leaderboard View
                         ArcadeLeaderboard(
                             entries = leaderboardEntries,
                             onBack = { setShowLeaderboard(false) }
@@ -340,250 +387,536 @@ fun StartupOverlay(
                     }
                 }
 
-                // ── Bottom: CREDIT + Hotkeys ────────────────────────────────
-                Column(
-                    modifier = Modifier.fillMaxWidth(if (showLeaderboard) 0.95f else 1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                // ── Bottom: Hotkeys & Status Bar ────────────────────────────
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(if (showLeaderboard) 0.95f else 1f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(DarkSurface.copy(alpha = 0.6f))
+                        .border(1.dp, CardBorder, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Hotkey hints
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (showLeaderboard) "[SPACE/ENTER/ESC] BACK" else "[SPACE/ENTER] PLAY",
-                            color = ArcadeDimWhite,
-                            fontSize = 12.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                        Spacer(modifier = Modifier.width(20.dp))
-                        Text(
-                            text = "[L] RANKS",
-                            color = ArcadeDimWhite,
-                            fontSize = 12.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                        Spacer(modifier = Modifier.width(20.dp))
-                        Text(
-                            text = "[M] MUTE",
-                            color = ArcadeDimWhite,
-                            fontSize = 12.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-
-                    // CREDIT text
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Text(
-                            text = "CREDIT  01",
-                            color = ArcadeWhite,
-                            fontSize = 16.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
+                    Text(
+                        text = if (showLeaderboard) "[ESC / B] BACK" else "[▲/▼ / D-PAD] NAVIGATE   [ENTER / A] SELECT   [C] CODEX   [L] RANKS   [M] AUDIO",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        fontFamily = ArcadeTheme.pixelHeader,
+                        fontWeight = FontWeight.Normal,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 
             // ════════════════════════════════════════════════════════════════
-            // RIGHT SIDE: 3D Voxel Diorama (borderless, CRT-integrated)
+            // RIGHT SIDE: Live Combat Holo-Diorama
             // ════════════════════════════════════════════════════════════════
             if (!showLeaderboard) {
-                Box(
+                HoloDioramaSection(
+                    blinkAlpha = blinkAlpha,
                     modifier = Modifier
                         .weight(0.95f)
                         .fillMaxHeight()
-                ) {
-                // Live Diorama Actor Instances
-                val playerModel = remember { PlayerVoxelActor(0f, 0f, PlayerArchetype.CYBER_CODER) }
-                val swarmerModel = remember { BugHazardActor(0f, 0f, headingAngle = 0f, bugType = BugType.SWARMER) }
-                val deadlockModel = remember { BugHazardActor(0f, 0f, headingAngle = 0f, bugType = BugType.DEADLOCK) }
-
-                // Advance crawling / walking leg animations for diorama
-                swarmerModel.update(16)
-                deadlockModel.update(16)
-
-                // Dynamic orbit trajectory for enemies
-                val swarmerAngle = dioramaRotationAngle * 1.5f
-                val swarmerRadius = 65f + sin(dioramaRotationAngle * 3f) * 10f
-                swarmerModel.posX = cos(swarmerAngle) * swarmerRadius
-                swarmerModel.posY = sin(swarmerAngle) * swarmerRadius
-                swarmerModel.headingAngle = atan2(-swarmerModel.posY, -swarmerModel.posX)
-
-                val deadlockAngle = dioramaRotationAngle * 0.8f + 2.8f
-                val deadlockRadius = 90f + cos(dioramaRotationAngle * 2.5f) * 12f
-                deadlockModel.posX = cos(deadlockAngle) * deadlockRadius
-                deadlockModel.posY = sin(deadlockAngle) * deadlockRadius
-                deadlockModel.headingAngle = atan2(-deadlockModel.posY, -deadlockModel.posX)
-
-                // Player character aims at swarmer
-                val aimVectorX = swarmerModel.posX - playerModel.posX
-                val aimVectorY = swarmerModel.posY - playerModel.posY
-                val aimDist = kotlin.math.hypot(aimVectorX, aimVectorY).coerceAtLeast(0.001f)
-                playerModel.headingX = aimVectorX / aimDist
-                playerModel.headingY = aimVectorY / aimDist
-
-                // Pedestal cuboids
-                val pedestalCuboids = remember {
-                    listOf(
-                        VoxelCuboid(
-                            x = 0f, y = 0f, z = -8f,
-                            sizeX = 220f, sizeY = 220f, sizeZ = 8f,
-                            baseColor = Color(0xFF161640),
-                            isFloor = true
-                        ),
-                        VoxelCuboid(
-                            x = 0f, y = 0f, z = 0f,
-                            sizeX = 180f, sizeY = 180f, sizeZ = 4f,
-                            baseColor = Color(0xFF1E1E50),
-                            isFloor = true
-                        )
-                    )
-                }
-
-                val combinedCuboids = remember(dioramaRotationAngle) {
-                    pedestalCuboids + playerModel.emitVoxelCuboids() + swarmerModel.emitVoxelCuboids() + deadlockModel.emitVoxelCuboids()
-                }
-
-                // Borderless diorama viewport — blends into CRT background
-                VoxelActorCanvas(
-                    cuboids = combinedCuboids,
-                    modifier = Modifier.fillMaxSize(),
-                    zoom = 1.35f,
-                    cameraAngleRad = dioramaRotationAngle,
-                    backgroundColor = CrtBackground
+                        .padding(end = 16.dp, top = 16.dp, bottom = 16.dp)
                 )
-
-                // Diorama label overlays (no panels, just raw text)
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    // Top label
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "TARGET: SYSTEM ANOMALIES",
-                            color = ArcadeCyan.copy(alpha = 0.7f),
-                            fontSize = 8.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                        Text(
-                            text = "POINTS == AMMO",
-                            color = ArcadeGreen.copy(alpha = 0.7f),
-                            fontSize = 8.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-
-                    // Bottom label
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Text(
-                            text = "3D VOXEL ENGINE",
-                            color = ArcadeDimWhite.copy(alpha = 0.5f),
-                            fontSize = 7.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                        Text(
-                            text = "SIMULATION: ACTIVE",
-                            color = ArcadeAmber.copy(alpha = if (blinkAlpha > 0.5f) 0.7f else 0.3f),
-                            fontSize = 7.sp,
-                            fontFamily = ArcadeTheme.pixelHeader,
-                            fontWeight = FontWeight.Normal
-                        )
-                    }
-                }
             }
+        }
+
+        // ── CRT Scanline & Edge Vignette Overlay ────────────────────────────
+        CrtScanlineOverlay()
+    }
+}
+
+/**
+ * Isolated matrix grid and floating cyber particles background.
+ */
+@Composable
+private fun CyberMatrixBackground() {
+    val infiniteTransition = rememberInfiniteTransition(label = "cyber_matrix")
+    val particleProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(8000, easing = LinearEasing), RepeatMode.Restart),
+        label = "cyber_particles"
+    )
+
+    val particles = remember {
+        val random = kotlin.random.Random(42)
+        List(24) {
+            CyberParticle(
+                xRatio = random.nextFloat(),
+                speed = 0.05f + random.nextFloat() * 0.15f,
+                size = 1.5f + random.nextFloat() * 2.5f,
+                colorIndex = it % 3
+            )
         }
     }
 
-        // ── CRT Scanline Overlay (covers entire screen) ─────────────────────
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val lineSpacing = 3f
-            val offset = scanlineOffset % lineSpacing
-            var y = offset
-            while (y < size.height) {
-                drawLine(
-                    color = Color.Black.copy(alpha = 0.15f),
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 1f
-                )
-                y += lineSpacing
-            }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val gridStep = 44f
+        val gridColor = Color(0x1800E5FF)
+        var gx = 0f
+        while (gx < size.width) {
+            drawLine(
+                color = gridColor,
+                start = Offset(gx, 0f),
+                end = Offset(gx, size.height),
+                strokeWidth = 1f
+            )
+            gx += gridStep
+        }
+        var gy = 0f
+        while (gy < size.height) {
+            drawLine(
+                color = gridColor,
+                start = Offset(0f, gy),
+                end = Offset(size.width, gy),
+                strokeWidth = 1f
+            )
+            gy += gridStep
+        }
 
-            // Subtle vignette darkening at edges
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.Black.copy(alpha = 0.3f)
-                    ),
-                    center = Offset(size.width * 0.5f, size.height * 0.5f),
-                    radius = size.width * 0.7f
-                ),
-                size = size
+        // Drifting digital particles moving upwards
+        particles.forEach { p ->
+            val px = p.xRatio * size.width
+            val py = ((1f - ((particleProgress * p.speed * 8f) % 1f)) * size.height)
+            val pColor = when (p.colorIndex) {
+                0 -> NeonCyan.copy(alpha = 0.35f)
+                1 -> NeonGreen.copy(alpha = 0.28f)
+                else -> NeonAmber.copy(alpha = 0.22f)
+            }
+            drawCircle(
+                color = pColor,
+                radius = p.size,
+                center = Offset(px, py)
             )
         }
     }
 }
 
 /**
- * A single menu item rendered as plain arcade text with a blinking `>` cursor.
- * No boxes, no backgrounds, no borders — just text, like a real arcade select screen.
+ * Isolated 3D Holographic Combat Diorama with rotating radar and voxel combatants.
+ * Recomposition is localized strictly to this component during 360-degree rotation.
  */
 @Composable
-private fun ArcadeMenuItem(
-    text: String,
-    isSelected: Boolean,
+private fun HoloDioramaSection(
     blinkAlpha: Float,
-    onClick: () -> Unit
+    modifier: Modifier = Modifier
 ) {
-    val cursorText = if (isSelected) ">" else " "
-    val textColor = if (isSelected) ArcadeOrange else ArcadeWhite
+    val infiniteTransition = rememberInfiniteTransition(label = "cyber_diorama")
+    val dioramaRotationAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 2f * PI.toFloat(),
+        animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing), RepeatMode.Restart),
+        label = "diorama_rotation"
+    )
 
-    Row(
-        modifier = Modifier
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF080D1A).copy(alpha = 0.85f))
+            .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
+    ) {
+        // 1. Radar Sweep Lines & Concentric Scan Rings Canvas
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val centerX = size.width / 2f
+            val centerY = size.height / 2f
+            val maxRadius = minOf(centerX, centerY) * 0.82f
+
+            // Concentric circular scan rings
+            drawCircle(
+                color = NeonCyan.copy(alpha = 0.12f),
+                radius = maxRadius * 0.35f,
+                center = Offset(centerX, centerY),
+                style = Stroke(width = 1f)
+            )
+            drawCircle(
+                color = NeonCyan.copy(alpha = 0.16f),
+                radius = maxRadius * 0.65f,
+                center = Offset(centerX, centerY),
+                style = Stroke(width = 1.2f)
+            )
+            drawCircle(
+                color = NeonCyan.copy(alpha = 0.28f),
+                radius = maxRadius,
+                center = Offset(centerX, centerY),
+                style = Stroke(width = 1.5f)
+            )
+
+            // Crosshair tick marks
+            drawLine(
+                color = NeonCyan.copy(alpha = 0.22f),
+                start = Offset(centerX - maxRadius, centerY),
+                end = Offset(centerX + maxRadius, centerY),
+                strokeWidth = 1f
+            )
+            drawLine(
+                color = NeonCyan.copy(alpha = 0.22f),
+                start = Offset(centerX, centerY - maxRadius),
+                end = Offset(centerX, centerY + maxRadius),
+                strokeWidth = 1f
+            )
+
+            // Rotating radar sweep line
+            val sweepEndX = centerX + cos(dioramaRotationAngle) * maxRadius
+            val sweepEndY = centerY + sin(dioramaRotationAngle) * maxRadius
+            drawLine(
+                brush = Brush.radialGradient(
+                    colors = listOf(NeonCyan.copy(alpha = 0.7f), Color.Transparent),
+                    center = Offset(centerX, centerY),
+                    radius = maxRadius
+                ),
+                start = Offset(centerX, centerY),
+                end = Offset(sweepEndX, sweepEndY),
+                strokeWidth = 2.5f
+            )
+        }
+
+        // Live Diorama Actors
+        val playerModel = remember { PlayerVoxelActor(0f, 0f, PlayerArchetype.CYBER_CODER) }
+        val swarmerModel = remember { BugHazardActor(0f, 0f, headingAngle = 0f, bugType = BugType.SWARMER) }
+        val deadlockModel = remember { BugHazardActor(0f, 0f, headingAngle = 0f, bugType = BugType.DEADLOCK) }
+
+        // Advance crawling / walking leg animations deterministically without state mutation in composable
+        swarmerModel.legAnim = dioramaRotationAngle * 8f
+        deadlockModel.legAnim = dioramaRotationAngle * 6f
+
+        // Dynamic orbit trajectory for enemies
+        val swarmerAngle = dioramaRotationAngle * 1.5f
+        val swarmerRadius = 65f + sin(dioramaRotationAngle * 3f) * 10f
+        swarmerModel.posX = cos(swarmerAngle) * swarmerRadius
+        swarmerModel.posY = sin(swarmerAngle) * swarmerRadius
+        swarmerModel.headingAngle = atan2(-swarmerModel.posY, -swarmerModel.posX)
+
+        val deadlockAngle = dioramaRotationAngle * 0.8f + 2.8f
+        val deadlockRadius = 90f + cos(dioramaRotationAngle * 2.5f) * 12f
+        deadlockModel.posX = cos(deadlockAngle) * deadlockRadius
+        deadlockModel.posY = sin(deadlockAngle) * deadlockRadius
+        deadlockModel.headingAngle = atan2(-deadlockModel.posY, -deadlockModel.posX)
+
+        // Player character aims at swarmer
+        val aimVectorX = swarmerModel.posX - playerModel.posX
+        val aimVectorY = swarmerModel.posY - playerModel.posY
+        val aimDist = kotlin.math.hypot(aimVectorX, aimVectorY).coerceAtLeast(0.001f)
+        playerModel.headingX = aimVectorX / aimDist
+        playerModel.headingY = aimVectorY / aimDist
+
+        // Pedestal cuboids: multi-tier holographic base
+        val pedestalCuboids = remember {
+            listOf(
+                VoxelCuboid(
+                    x = 0f, y = 0f, z = -12f,
+                    sizeX = 240f, sizeY = 240f, sizeZ = 8f,
+                    baseColor = Color(0xFF0E1626),
+                    isFloor = true
+                ),
+                VoxelCuboid(
+                    x = 0f, y = 0f, z = -4f,
+                    sizeX = 200f, sizeY = 200f, sizeZ = 6f,
+                    baseColor = Color(0xFF142038),
+                    isFloor = true
+                ),
+                VoxelCuboid(
+                    x = 0f, y = 0f, z = 2f,
+                    sizeX = 160f, sizeY = 160f, sizeZ = 4f,
+                    baseColor = Color(0xFF1E2E4E),
+                    isFloor = true
+                )
+            )
+        }
+
+        // Construct diorama cuboids efficiently without multi-list allocation churn
+        val combinedCuboids = remember(dioramaRotationAngle) {
+            val list = ArrayList<VoxelCuboid>(80)
+            list.addAll(pedestalCuboids)
+            list.addAll(playerModel.emitVoxelCuboids())
+            list.addAll(swarmerModel.emitVoxelCuboids())
+            list.addAll(deadlockModel.emitVoxelCuboids())
+
+            val segments = 4
+            for (i in 1..segments) {
+                val fraction = i / (segments + 1f)
+                val tx = playerModel.posX + aimVectorX * fraction
+                val ty = playerModel.posY + aimVectorY * fraction
+                list.add(
+                    VoxelCuboid(
+                        x = tx, y = ty, z = 10f,
+                        sizeX = 4f, sizeY = 4f, sizeZ = 4f,
+                        baseColor = if (i % 2 == 0) NeonCyan else NeonGreen
+                    )
+                )
+            }
+            val sparkOffset = sin(dioramaRotationAngle * 12f) * 4f
+            list.add(
+                VoxelCuboid(
+                    x = swarmerModel.posX + sparkOffset,
+                    y = swarmerModel.posY - sparkOffset,
+                    z = 12f,
+                    sizeX = 6f, sizeY = 6f, sizeZ = 6f,
+                    baseColor = NeonAmber
+                )
+            )
+            list
+        }
+
+        // 3D Voxel Viewport
+        VoxelActorCanvas(
+            cuboids = combinedCuboids,
+            modifier = Modifier.fillMaxSize(),
+            zoom = 1.35f,
+            cameraAngleRad = dioramaRotationAngle,
+            backgroundColor = Color.Transparent
+        )
+
+        // Cyber HUD Telemetry Callout Chips Over Diorama
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                CyberChip(text = "[ TARGET: ANOMALIES ]", color = NeonCyan)
+                CyberChip(
+                    text = "[ RADAR: 2 THREATS LOCKED ]",
+                    color = if (blinkAlpha > 0.5f) NeonRed else NeonAmber
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                CyberChip(text = "[ THREAT: CRITICAL SWARM ]", color = NeonAmber)
+                CyberChip(text = "[ OPERATOR: COMBAT READY ]", color = NeonGreen)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                CyberChip(text = "[ VOXEL ENGINE 3D ]", color = TextMuted)
+                CyberChip(
+                    text = "[ TELEMETRY: ONLINE ]",
+                    color = if (blinkAlpha > 0.5f) NeonCyan else NeonGreen
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Optimized CRT Scanline and Vignette overlay (spacing = 8f).
+ */
+@Composable
+private fun CrtScanlineOverlay() {
+    val infiniteTransition = rememberInfiniteTransition(label = "scanline_loop")
+    val scanlineOffset by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 8f,
+        animationSpec = infiniteRepeatable(tween(2500, easing = LinearEasing), RepeatMode.Restart),
+        label = "scanline_scroll"
+    )
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val lineSpacing = 8f
+        val offset = scanlineOffset % lineSpacing
+        var y = offset
+        while (y < size.height) {
+            drawLine(
+                color = Color.Black.copy(alpha = 0.18f),
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 1f
+            )
+            y += lineSpacing
+        }
+
+        // Subtle vignette darkening at edges
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.Black.copy(alpha = 0.35f)
+                ),
+                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                radius = size.width * 0.7f
+            ),
+            size = size
+        )
+    }
+}
+
+/**
+ * High-tech chamfered / rounded Cyberpunk menu card.
+ *
+ * Displays icon badge, title, sub-caption, keycap badge, and animated selection glow.
+ */
+@Composable
+private fun CyberMenuCard(
+    title: String,
+    subCaption: String,
+    iconBadge: String,
+    keycapBadge: String,
+    accentColor: Color,
+    isSelected: Boolean,
+    pulseFraction: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (isSelected) {
+        accentColor.copy(alpha = 0.7f + 0.3f * pulseFraction)
+    } else {
+        CardBorder
+    }
+    val backgroundBrush = if (isSelected) {
+        Brush.horizontalGradient(
+            listOf(
+                accentColor.copy(alpha = 0.22f),
+                DarkSurface.copy(alpha = 0.95f),
+                DarkSurface.copy(alpha = 0.95f)
+            )
+        )
+    } else {
+        Brush.horizontalGradient(
+            listOf(
+                DarkSurface.copy(alpha = 0.85f),
+                DarkSurface.copy(alpha = 0.85f)
+            )
+        )
+    }
+
+    val cardScale = if (isSelected) 1.02f else 1.0f
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .clip(RoundedCornerShape(8.dp))
+            .background(backgroundBrush)
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(8.dp)
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) { onClick() }
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        // Blinking cursor
-        Text(
-            text = cursorText,
-            color = ArcadeOrange.copy(alpha = if (isSelected) blinkAlpha else 0f),
-            fontSize = 22.sp,
-            fontFamily = ArcadeTheme.pixelHeader,
-            fontWeight = FontWeight.Normal,
-            modifier = Modifier.width(32.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Left: Icon + Selection Indicator + Titles
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                // Active chevron / indicator
+                Text(
+                    text = if (isSelected) "❯" else " ",
+                    color = accentColor,
+                    fontSize = 18.sp,
+                    fontFamily = ArcadeTheme.pixelHeader,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(20.dp)
+                )
+
+                // Icon Badge
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isSelected) accentColor.copy(alpha = 0.2f) else Color(0xFF141E32))
+                        .border(
+                            1.dp,
+                            if (isSelected) accentColor else CardBorder,
+                            RoundedCornerShape(6.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = iconBadge,
+                        fontSize = 16.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                // Text Stack
+                Column(verticalArrangement = Arrangement.Center) {
+                    Text(
+                        text = title,
+                        color = if (isSelected) ArcadeWhite else ArcadeWhite.copy(alpha = 0.85f),
+                        fontSize = 14.sp,
+                        fontFamily = ArcadeTheme.pixelHeader,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = subCaption,
+                        color = if (isSelected) accentColor else TextMuted,
+                        fontSize = 13.sp,
+                        fontFamily = ArcadeTheme.terminalBody,
+                        letterSpacing = 1.sp
+                    )
+                }
+            }
+
+            // Right: Keycap Badge
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF141A28))
+                    .border(
+                        1.dp,
+                        if (isSelected) accentColor.copy(alpha = 0.8f) else CardBorder,
+                        RoundedCornerShape(4.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = keycapBadge,
+                    color = if (isSelected) accentColor else TextMuted,
+                    fontSize = 10.sp,
+                    fontFamily = ArcadeTheme.pixelHeader
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Cyber HUD Telemetry Chip.
+ */
+@Composable
+private fun CyberChip(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(DarkSurface.copy(alpha = 0.85f))
+            .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
         Text(
             text = text,
-            color = textColor,
-            fontSize = 22.sp,
+            color = color,
+            fontSize = 8.sp,
             fontFamily = ArcadeTheme.pixelHeader,
             fontWeight = FontWeight.Normal,
             letterSpacing = 1.sp
@@ -592,8 +925,7 @@ private fun ArcadeMenuItem(
 }
 
 /**
- * Classic arcade-style leaderboard table — no panels, no cards.
- * Plain pixel-font text rows with rank numbers, names, and scores.
+ * Cyberpunk styled leaderboard table.
  */
 @Composable
 private fun ArcadeLeaderboard(
@@ -601,15 +933,20 @@ private fun ArcadeLeaderboard(
     onBack: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(DarkSurface.copy(alpha = 0.9f))
+            .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Header
         Text(
-            text = "- TOP OPERATORS HALL OF FAME -",
-            color = ArcadeAmber,
-            fontSize = 18.sp,
+            text = "★ HALL OF FAME // TOP OPERATORS ★",
+            color = NeonAmber,
+            fontSize = 17.sp,
             fontFamily = ArcadeTheme.pixelHeader,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -626,30 +963,30 @@ private fun ArcadeLeaderboard(
         ) {
             Text(
                 text = "RANK",
-                color = ArcadeCyan,
-                fontSize = 15.sp,
+                color = NeonCyan,
+                fontSize = 14.sp,
                 fontFamily = ArcadeTheme.pixelHeader,
                 modifier = Modifier.width(72.dp)
             )
             Text(
                 text = "OPERATOR NAME",
-                color = ArcadeCyan,
-                fontSize = 15.sp,
+                color = NeonCyan,
+                fontSize = 14.sp,
                 fontFamily = ArcadeTheme.pixelHeader,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = "Q&A",
-                color = ArcadeCyan,
-                fontSize = 15.sp,
+                color = NeonCyan,
+                fontSize = 14.sp,
                 fontFamily = ArcadeTheme.pixelHeader,
                 modifier = Modifier.width(80.dp),
                 textAlign = TextAlign.End
             )
             Text(
                 text = "SCORE",
-                color = ArcadeCyan,
-                fontSize = 15.sp,
+                color = NeonCyan,
+                fontSize = 14.sp,
                 fontFamily = ArcadeTheme.pixelHeader,
                 modifier = Modifier.width(130.dp),
                 textAlign = TextAlign.End
@@ -659,7 +996,7 @@ private fun ArcadeLeaderboard(
         // Divider line
         Text(
             text = "═".repeat(45),
-            color = ArcadeCyan.copy(alpha = 0.45f),
+            color = NeonCyan.copy(alpha = 0.45f),
             fontSize = 14.sp,
             fontFamily = ArcadeTheme.pixelHeader,
             modifier = Modifier.fillMaxWidth()
@@ -669,15 +1006,15 @@ private fun ArcadeLeaderboard(
             Spacer(modifier = Modifier.height(24.dp))
             Text(
                 text = "NO RUNS RECORDED YET",
-                color = ArcadeDimWhite,
-                fontSize = 16.sp,
+                color = TextMuted,
+                fontSize = 15.sp,
                 fontFamily = ArcadeTheme.pixelHeader,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = "BE THE FIRST LEGEND!",
-                color = ArcadeOrange,
-                fontSize = 16.sp,
+                color = NeonAmber,
+                fontSize = 15.sp,
                 fontFamily = ArcadeTheme.pixelHeader,
                 textAlign = TextAlign.Center
             )
@@ -685,7 +1022,7 @@ private fun ArcadeLeaderboard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 260.dp, max = 420.dp)
+                    .heightIn(min = 240.dp, max = 380.dp)
             ) {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -710,7 +1047,7 @@ private fun ArcadeLeaderboard(
                             Text(
                                 text = rankText,
                                 color = rankColor,
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 fontFamily = ArcadeTheme.pixelHeader,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.width(72.dp)
@@ -718,23 +1055,23 @@ private fun ArcadeLeaderboard(
                             Text(
                                 text = entry.playerName,
                                 color = ArcadeWhite,
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
                                 fontFamily = ArcadeTheme.terminalBody,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "${entry.triviaCorrect}/${entry.triviaAttempted}",
-                                color = ArcadeCyan,
-                                fontSize = 18.sp,
+                                color = NeonCyan,
+                                fontSize = 17.sp,
                                 fontFamily = ArcadeTheme.terminalBody,
                                 modifier = Modifier.width(80.dp),
                                 textAlign = TextAlign.End
                             )
                             Text(
                                 text = "${entry.score}",
-                                color = ArcadeGreen,
-                                fontSize = 16.sp,
+                                color = NeonGreen,
+                                fontSize = 15.sp,
                                 fontFamily = ArcadeTheme.pixelHeader,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.width(130.dp),
@@ -748,8 +1085,8 @@ private fun ArcadeLeaderboard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "[▲/▼] SCROLL TO VIEW ALL RUNS (${entries.size} RECORDED)",
-                color = ArcadeDimWhite,
-                fontSize = 11.sp,
+                color = TextMuted,
+                fontSize = 10.sp,
                 fontFamily = ArcadeTheme.pixelHeader,
                 textAlign = TextAlign.Center
             )
@@ -757,20 +1094,26 @@ private fun ArcadeLeaderboard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Back option — arcade style, just text with cursor
-        Text(
-            text = "> BACK TO MAIN MENU",
-            color = ArcadeOrange,
-            fontSize = 18.sp,
-            fontFamily = ArcadeTheme.pixelHeader,
-            fontWeight = FontWeight.Bold,
+        // Return button
+        Box(
             modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF141E34))
+                .border(1.dp, NeonAmber.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) { onBack() }
-                .padding(vertical = 6.dp)
-        )
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = "❮ RETURN TO MAIN MENU",
+                color = NeonAmber,
+                fontSize = 14.sp,
+                fontFamily = ArcadeTheme.pixelHeader,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 

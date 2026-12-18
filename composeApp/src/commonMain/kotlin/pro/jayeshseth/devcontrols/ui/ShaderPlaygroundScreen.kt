@@ -1,5 +1,7 @@
 package pro.jayeshseth.devcontrols.ui
 
+import pro.jayeshseth.devcontrols.util.fmt
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -509,7 +511,7 @@ fun ShaderPlaygroundScreen(onBack: () -> Unit) {
                                 )
                             }
                             Text(
-                                text = "TIME ${"%.2f".format(time)}s • SPEED ${"%.1f".format(speed)}x • GLOW ${"%.1f".format(glow)}",
+                                text = "TIME ${fmt(time, 2)}s • SPEED ${fmt(speed, 1)}x • GLOW ${fmt(glow, 1)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
                                 color = Color(0xFF7E84A3),
@@ -806,7 +808,7 @@ fun ShaderSettingsDialog(
                     title = "Animation Speed",
                     value = speed,
                     range = 0.1f..2.5f,
-                    displayValue = "${"%.2f".format(speed)}x",
+                    displayValue = "${fmt(speed, 2)}x",
                     accentColor = scene.accentColor,
                     onValueChange = onSpeedChange
                 )
@@ -815,7 +817,7 @@ fun ShaderSettingsDialog(
                     title = "Glow & Bloom Intensity",
                     value = glow,
                     range = 0.2f..2.0f,
-                    displayValue = "${"%.1f".format(glow)}",
+                    displayValue = fmt(glow, 1),
                     accentColor = scene.accentColor,
                     onValueChange = onGlowChange
                 )
@@ -824,7 +826,7 @@ fun ShaderSettingsDialog(
                     title = "Particle & Star Density",
                     value = particleDensity,
                     range = 0.2f..2.0f,
-                    displayValue = "${"%.1f".format(particleDensity)}",
+                    displayValue = fmt(particleDensity, 1),
                     accentColor = scene.accentColor,
                     onValueChange = onParticleDensityChange
                 )
@@ -833,7 +835,7 @@ fun ShaderSettingsDialog(
                     title = "Touch Gravity Influence",
                     value = touchInfluence,
                     range = 0.2f..2.0f,
-                    displayValue = "${"%.1f".format(touchInfluence)}",
+                    displayValue = fmt(touchInfluence, 1),
                     accentColor = scene.accentColor,
                     onValueChange = onTouchInfluenceChange
                 )
@@ -842,7 +844,7 @@ fun ShaderSettingsDialog(
                     title = "Wave & Wind Turbulence",
                     value = turbulence,
                     range = 0.2f..2.0f,
-                    displayValue = "${"%.1f".format(turbulence)}",
+                    displayValue = fmt(turbulence, 1),
                     accentColor = scene.accentColor,
                     onValueChange = onTurbulenceChange
                 )

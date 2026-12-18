@@ -35,6 +35,7 @@ actual fun PlatformScreenHost(route: Route, onBack: () -> Unit) {
         Route.TOUCH_RIPPLE -> TouchRippleWaterScreenMultiplatform(onBack)
         Route.GAMEPAD_PLAYGROUND -> pro.jayeshseth.devcontrols.ui.gamepad.GamepadPlaygroundScreen(onBack)
         Route.HYPR_DECK -> pro.jayeshseth.devcontrols.ui.hyprdeck.HyprDeckScreen(onBack)
+        Route.LEARN_KUBRIKO -> pro.jayeshseth.learnkubriko.ui.LearnKubrikoScreen(onBack)
         else -> MissingScreen(route, onBack)
     }
 }

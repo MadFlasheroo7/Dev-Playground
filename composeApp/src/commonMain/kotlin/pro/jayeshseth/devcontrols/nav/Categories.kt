@@ -27,6 +27,8 @@ val labCategories: List<LabCategoryDef> = listOf(
         LabItem("Modifier Constraints Flow", Route.CONSTRAINT_FLOW),
         LabItem("Lazy Viewport Lifecycle", Route.LAZY_LIFECYCLE),
         LabItem("Custom Layouts Lab", Route.CUSTOM_LAYOUT),
+        LabItem("Remote Compose Lab", Route.REMOTE_COMPOSE_LAB),
+        LabItem("Kubriko Engine Workshop", Route.LEARN_KUBRIKO),
         ),
     ),
     LabCategoryDef(
@@ -51,6 +53,7 @@ val labCategories: List<LabCategoryDef> = listOf(
         LabItem("ContentProvider Probe", Route.CONTENT_PROVIDER_PROBE),
         LabItem("Live Logcat Streamer", Route.LOGCAT_STREAMER),
         LabItem("AppOps Console", Route.APPOPS_CONSOLE),
+        LabItem("Edge AI Actions (FunctionGemma)", Route.EDGE_ACTIONS),
         ),
     ),
     LabCategoryDef(
@@ -225,6 +228,7 @@ val labCategories: List<LabCategoryDef> = listOf(
         LabItem("Particle Text", Route.PARTICLE_TEXT),
         LabItem("Particle Vector Sandbox", Route.PARTICLE_VECTOR),
         LabItem("Particle QR Sandbox", Route.PARTICLE_QR),
+        LabItem("Community Stage: BLRKOTLIN & BLRDROID", Route.COMMUNITY_STAGE),
         LabItem("Palette Theming", Route.PALETTE_THEMING),
         LabItem("Speedometer", Route.SPEEDOMETER),
         LabItem("Aurora", Route.AURORA),
@@ -289,6 +293,7 @@ val labCategories: List<LabCategoryDef> = listOf(
         LabItem("Virtual Camera Studio", Route.VIRTUAL_CAMERA_STUDIO),
         LabItem("AI Component Canvas", Route.PROMPT_TO_UI),
         LabItem("Server-Driven UI Studio", Route.SDUI_STUDIO),
+        LabItem("Dynamic Delivery Sandbox", Route.DYNAMIC_DELIVERY),
         ),
     ),
     LabCategoryDef(
@@ -356,7 +361,7 @@ val labCategories: List<LabCategoryDef> = listOf(
     LabCategoryDef(
         "Components",
         listOf(
-        LabItem("✨ Mesh Components", Route.MESH_GALLERY),
+        LabItem("Mesh Components", Route.MESH_GALLERY),
         LabItem("Gradient Morph", Route.GRADIENT_MORPH),
         LabItem("Segmented Control", Route.SEGMENTED),
         LabItem("Speed-Dial FAB", Route.SPEED_DIAL),
@@ -429,6 +434,7 @@ val labCategories: List<LabCategoryDef> = listOf(
         LabItem("Tetris-lite", Route.TETRIS),
         LabItem("Memory Match", Route.MEMORY_MATCH),
         LabItem("Minesweeper", Route.MINESWEEPER),
+        LabItem("Kubriko Engine Workshop", Route.LEARN_KUBRIKO),
         ),
     ),
     LabCategoryDef(

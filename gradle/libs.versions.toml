@@ -8,7 +8,7 @@ lifecycleRuntimeKtx = "2.10.0"
 activityCompose = "1.13.0"
 kotlin = "2.3.21"
 composeBom = "2026.02.01"
-composeMultiplatform = "1.12.0-alpha01"
+composeMultiplatform = "1.12.2"
 kotlinxSerialization = "1.9.0"
 ktor = "3.5.0"
 media3 = "1.10.1"
@@ -27,6 +27,9 @@ libadbAndroid = "3.1.1"
 sunSecurityAndroid = "1.1"
 conscrypt = "2.5.3"
 oboe = "1.9.3"
+composeRemote = "1.0.0-alpha24"
+composeRemoteFoundation = "1.0.0-alpha07"
+litertlm = "0.19.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -43,6 +46,7 @@ androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "u
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-compose-animation = { group = "androidx.compose.animation", name = "animation" }
 androidx-graphics-shapes = { group = "androidx.graphics", name = "graphics-shapes", version = "1.0.1" }
 androidx-camera-core = { group = "androidx.camera", name = "camera-core", version = "1.4.1" }
@@ -83,6 +87,17 @@ libadb-android = { group = "com.github.MuntashirAkon", name = "libadb-android", 
 sun-security-android = { group = "com.github.MuntashirAkon", name = "sun-security-android", version.ref = "sunSecurityAndroid" }
 conscrypt-android = { group = "org.conscrypt", name = "conscrypt-android", version.ref = "conscrypt" }
 oboe = { group = "com.google.oboe", name = "oboe", version.ref = "oboe" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
+litertlm-jvm = { group = "com.google.ai.edge.litertlm", name = "litertlm-jvm", version.ref = "litertlm" }
+remote-core = { module = "androidx.compose.remote:remote-core", version.ref = "composeRemote" }
+remote-creation-core = { module = "androidx.compose.remote:remote-creation-core", version.ref = "composeRemote" }
+remote-creation-compose = { module = "androidx.compose.remote:remote-creation-compose", version.ref = "composeRemote" }
+remote-creation-expression = { module = "androidx.compose.remote:remote-creation-expression", version.ref = "composeRemote" }
+remote-foundation = { module = "androidx.compose.remote.foundation:foundation", version.ref = "composeRemoteFoundation" }
+remote-player-core = { module = "androidx.compose.remote:remote-player-core", version.ref = "composeRemote" }
+remote-player-view = { module = "androidx.compose.remote:remote-player-view", version.ref = "composeRemote" }
+remote-player-compose = { module = "androidx.compose.remote:remote-player-compose", version.ref = "composeRemote" }
+remote-tooling-preview = { module = "androidx.compose.remote:remote-tooling-preview", version.ref = "composeRemote" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -60,18 +60,24 @@ class BugHazardActor(
     val isDeadlock: Boolean get() = bugType == BugType.DEADLOCK
 
     var isFrozen: Boolean = false
+    var freezeTimerMs: Int = 0
     var isPaused: Boolean = false
+
+    fun freeze(durationMs: Int) {
+        isFrozen = true
+        freezeTimerMs = durationMs
+    }
     var hp: Int = when (bugType) {
         BugType.DEADLOCK -> 3
         BugType.MEMORY_LEAK, BugType.PHANTOM -> 2
-        BugType.NORMAL, BugType.SWARMER -> 1
+        BugType.NORMAL, BugType.SWARMER -> 2
     }
     var flashTimerMs: Int = 0
     val collisionRadius: Float = if (isSwarmer) 14f else 20f
     var canMoveTo: ((Float, Float) -> Boolean)? = null
 
     private var changeDirectionTimerMs: Int = Random.nextInt(1000, 3000)
-    private var legAnim: Float = 0f
+    internal var legAnim: Float = 0f
     private var phantomFlickerTimer: Float = 0f
 
     override val body = BoxBody(
@@ -214,6 +220,12 @@ class BugHazardActor(
 
     override fun update(deltaTimeInMilliseconds: Int) {
         if (flashTimerMs > 0) flashTimerMs -= deltaTimeInMilliseconds
+        if (freezeTimerMs > 0) {
+            freezeTimerMs -= deltaTimeInMilliseconds
+            if (freezeTimerMs <= 0) {
+                isFrozen = false
+            }
+        }
         if (isFrozen || isPaused) return
 
         phantomFlickerTimer += deltaTimeInMilliseconds * 0.006f
@@ -239,10 +251,10 @@ class BugHazardActor(
         val nextY = posY + sin(headingAngle) * baseSpeed * deltaTimeInMilliseconds
 
         // Steer/bounce off procedural map perimeter
-        val distCenter = sqrt((nextX - 1900f) * (nextX - 1900f) + (nextY - 1900f) * (nextY - 1900f))
-        val isWalkable = canMoveTo?.invoke(nextX, nextY) ?: (distCenter <= 1650f)
-        if (!isWalkable || nextX < 140f || nextX > 3660f || nextY < 140f || nextY > 3660f) {
-            val toCenterAngle = kotlin.math.atan2(1900f - posY, 1900f - posX)
+        val distCenter = sqrt((nextX - 2300f) * (nextX - 2300f) + (nextY - 2300f) * (nextY - 2300f))
+        val isWalkable = canMoveTo?.invoke(nextX, nextY) ?: (distCenter <= 2050f)
+        if (!isWalkable || nextX < 140f || nextX > 4460f || nextY < 140f || nextY > 4460f) {
+            val toCenterAngle = kotlin.math.atan2(2300f - posY, 2300f - posX)
             headingAngle = toCenterAngle + (Random.nextFloat() - 0.5f) * 0.4f
             posX += cos(toCenterAngle) * 3f
             posY += sin(toCenterAngle) * 3f

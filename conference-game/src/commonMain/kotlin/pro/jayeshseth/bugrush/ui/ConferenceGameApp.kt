@@ -91,6 +91,11 @@ fun ConferenceGameApp(
     val activeWeapon by arenaManager.activeWeapon.collectAsState()
     val firewallActive by arenaManager.isFirewallShieldActive.collectAsState()
     val firewallRechargeTimerMs by arenaManager.firewallRechargeTimerMs.collectAsState()
+    val activeWorldSeed by arenaManager.activeWorldSeed.collectAsState()
+    val ultimateMeter by arenaManager.ultimateMeter.collectAsState()
+    val activeCrisisEvent by arenaManager.activeCrisisEvent.collectAsState()
+    val activeCrisisTimerSeconds by arenaManager.activeCrisisTimerSeconds.collectAsState()
+    val isWeaponEvolved by arenaManager.isWeaponEvolved.collectAsState()
 
     val shaderController = rememberShaderController(CyberpunkArcadeShader.SHADER)
 
@@ -190,7 +195,7 @@ fun ConferenceGameApp(
                         float("uSpecularBoost", CyberpunkArcadeShader.DEFAULT_SPECULAR_BOOST)
                         float("glitchIntensity", stateHolder.glitchIntensity)
                         float("crimsonAlert", stateHolder.crimsonAlert)
-                        float("combatAberration", stateHolder.combatAberration)
+                        float("combatAberration", stateHolder.combatAberration * 0.30f)
                         float("shockwaveProgress", stateHolder.shockwaveProgress)
                         float("shockwaveIntensity", stateHolder.shockwaveIntensity)
                         vec2("shockwaveOrigin", stateHolder.shockwaveOrigin)
@@ -201,49 +206,54 @@ fun ConferenceGameApp(
                 modifier = Modifier.fillMaxSize(),
                 kubriko = stateHolder.kubriko
             )
+        }
 
-            // 2. In-Game HUD (rendered inside CRT lens pass)
-            if (sessionState == GameSessionState.PLAYING || sessionState == GameSessionState.PAUSED || sessionState == GameSessionState.TRIVIA_MODAL || (sessionState == GameSessionState.BRIEFING && arenaManager.isBriefingPausedFromGame)) {
-                HUDOverlay(
-                    remainingSeconds = remainingTime,
-                    score = score,
-                    multiplier = multiplier,
-                    bugsSquashed = bugsSquashed,
-                    activePowerUp = activePowerUp,
-                    powerUpRemainingSeconds = powerUpRemaining,
-                    bossHp = bossHp,
-                    bossWarningSiren = bossWarningSiren,
-                    bossKernelPanic = bossKernelPanic,
-                    killstreakBanner = killstreakBanner,
-                    unlockedPerks = unlockedPerks,
-                    isMuted = isMuted,
-                    onToggleMute = { stateHolder.toggleMute() },
-                    activeArchetype = selectedArchetype,
-                    dashCooldownFraction = dashCooldownFraction,
-                    zoomMultiplier = zoomMultiplier,
-                    currentFloor = currentFloor,
-                    bugsSquashedThisFloor = bugsSquashedThisFloor,
-                    bugsTargetForElevator = bugsTargetForElevator,
-                    isElevatorOnline = isElevatorOnline,
-                    floorAscensionSplashTimerMs = floorAscensionSplashTimerMs,
-                    floorAscensionTitle = floorAscensionTitle,
-                    floorAscensionSubtitle = floorAscensionSubtitle,
-                    nearestBugDistance = nearestBugDistance,
-                    nearestBugAngleRad = nearestBugAngleRad,
-                    elevatorDistance = elevatorDistance,
-                    elevatorAngleRad = elevatorAngleRad,
-                    activeBountyDistance = activeBountyDistance,
-                    activeBountyAngleRad = activeBountyAngleRad,
-                    activeBountyRemainingKills = activeBountyRemainingKills,
-                    activeBountyTimeSeconds = activeBountyTimeSeconds,
-                    bossDistance = bossDistance,
-                    bossAngleRad = bossAngleRad,
-                    triviaFeedback = triviaFeedback,
-                    activeWeapon = activeWeapon,
-                    firewallActive = firewallActive,
-                    firewallRechargeTimerMs = firewallRechargeTimerMs
-                )
-            }
+        // 2. In-Game HUD (rendered OUTSIDE CRT lens pass for razor-sharp legibility and zero chromatic blur)
+        if (sessionState == GameSessionState.PLAYING || sessionState == GameSessionState.PAUSED || sessionState == GameSessionState.TRIVIA_MODAL || (sessionState == GameSessionState.BRIEFING && arenaManager.isBriefingPausedFromGame)) {
+            HUDOverlay(
+                remainingSeconds = remainingTime,
+                score = score,
+                multiplier = multiplier,
+                bugsSquashed = bugsSquashed,
+                activePowerUp = activePowerUp,
+                powerUpRemainingSeconds = powerUpRemaining,
+                bossHp = bossHp,
+                bossWarningSiren = bossWarningSiren,
+                bossKernelPanic = bossKernelPanic,
+                killstreakBanner = killstreakBanner,
+                unlockedPerks = unlockedPerks,
+                isMuted = isMuted,
+                onToggleMute = { stateHolder.toggleMute() },
+                activeArchetype = selectedArchetype,
+                dashCooldownFraction = dashCooldownFraction,
+                zoomMultiplier = zoomMultiplier,
+                currentFloor = currentFloor,
+                bugsSquashedThisFloor = bugsSquashedThisFloor,
+                bugsTargetForElevator = bugsTargetForElevator,
+                isElevatorOnline = isElevatorOnline,
+                floorAscensionSplashTimerMs = floorAscensionSplashTimerMs,
+                floorAscensionTitle = floorAscensionTitle,
+                floorAscensionSubtitle = floorAscensionSubtitle,
+                nearestBugDistance = nearestBugDistance,
+                nearestBugAngleRad = nearestBugAngleRad,
+                elevatorDistance = elevatorDistance,
+                elevatorAngleRad = elevatorAngleRad,
+                activeBountyDistance = activeBountyDistance,
+                activeBountyAngleRad = activeBountyAngleRad,
+                activeBountyRemainingKills = activeBountyRemainingKills,
+                activeBountyTimeSeconds = activeBountyTimeSeconds,
+                bossDistance = bossDistance,
+                bossAngleRad = bossAngleRad,
+                triviaFeedback = triviaFeedback,
+                activeWeapon = activeWeapon,
+                firewallActive = firewallActive,
+                firewallRechargeTimerMs = firewallRechargeTimerMs,
+                worldSeed = activeWorldSeed,
+                ultimateMeter = ultimateMeter,
+                activeCrisisEvent = activeCrisisEvent,
+                activeCrisisTimerSeconds = activeCrisisTimerSeconds,
+                isWeaponEvolved = isWeaponEvolved
+            )
         }
 
         // 3. Modal Overlays by State
@@ -254,7 +264,10 @@ fun ConferenceGameApp(
                 StartupOverlay(
                     leaderboardEntries = leaderboardEntries,
                     onStartGame = {
-                        arenaManager.startBriefing(isPausedFromPlaying = false, isFromStartup = true)
+                        arenaManager.startNameEntry()
+                    },
+                    onOpenCodex = {
+                        arenaManager.openStartupBriefing()
                     },
                     isLeaderboardOpen = isLeaderboardOpen,
                     onToggleLeaderboard = { if (it) arenaManager.openStartupLeaderboard() else arenaManager.closeStartupLeaderboard() },
@@ -270,7 +283,7 @@ fun ConferenceGameApp(
                     onConfirmName = { name ->
                         stateHolder.isTextFieldFocused = false
                         arenaManager.updatePlayerHandle(name)
-                        arenaManager.startCountdown()
+                        arenaManager.startBriefing(isPausedFromPlaying = false, isFromStartup = false)
                     }
                 )
             }
@@ -288,7 +301,10 @@ fun ConferenceGameApp(
                 StartupOverlay(
                     leaderboardEntries = leaderboardEntries,
                     onStartGame = {
-                        arenaManager.startBriefing(isPausedFromPlaying = false)
+                        arenaManager.startNameEntry()
+                    },
+                    onOpenCodex = {
+                        arenaManager.openStartupBriefing()
                     },
                     isLeaderboardOpen = isLeaderboardOpen,
                     onToggleLeaderboard = { if (it) arenaManager.openStartupLeaderboard() else arenaManager.closeStartupLeaderboard() },
@@ -314,11 +330,15 @@ fun ConferenceGameApp(
             }
             GameSessionState.TRIVIA_MODAL -> {
                 val lockoutMs by arenaManager.triviaLockoutRemainingMs.collectAsState()
+                val selectedIndex by arenaManager.triviaSelectedAnswerIndex.collectAsState()
+                val revealedIndex by arenaManager.triviaRevealedAnswerIndex.collectAsState()
                 triviaQuestion?.let { question ->
                     TriviaOverlay(
                         question = question,
                         perkOptions = perkOptions,
                         lockoutRemainingMs = lockoutMs,
+                        selectedAnswerIndex = selectedIndex,
+                        revealedAnswerIndex = revealedIndex,
                         onAnswerSelected = { index -> arenaManager.submitTriviaAnswer(index) },
                         onPerkSelected = { perk -> arenaManager.selectVersionPerk(perk) }
                     )
@@ -335,6 +355,9 @@ fun ConferenceGameApp(
                     playerHandle = playerHandle,
                     onViewLeaderboard = {
                         arenaManager.openStartupLeaderboard()
+                    },
+                    onReturnToTitle = {
+                        arenaManager.quitToStartup()
                     }
                 )
             }

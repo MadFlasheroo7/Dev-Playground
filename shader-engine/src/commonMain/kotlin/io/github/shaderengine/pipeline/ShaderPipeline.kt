@@ -145,8 +145,26 @@ fun rememberShaderPipeline(
 }
 
 /**
- * Compose modifier applying a multi-pass [ShaderPipeline] to a Composable hierarchy
- * with zero recompositions per frame.
+ * Applies a multi-pass post-processing pipeline sequentially over a Composable hierarchy.
+ *
+ * Chains multiple distinct runtime shader passes together on the GPU, where each pass
+ * consumes the rendered output of the previous pass as its content sampler.
+ *
+ * Example:
+ * ```kotlin
+ * val pipeline = rememberShaderPipeline {
+ *     addPass(FrostedAcrylicPreset.SHADER)       // Pass 1: Dual Kawase Blur
+ *     addPass(MagnifyingDomePreset.SHADER)        // Pass 2: Refractive Fisheye Loupe
+ *     addPass(CyberpunkHologramPreset.SHADER)     // Pass 3: Phosphor Scanlines
+ * }
+ *
+ * Box(modifier = Modifier.shaderPipeline(pipeline, controller)) {
+ *     InteractiveContent()
+ * }
+ * ```
+ *
+ * @param pipeline The [ShaderPipeline] describing the sequence of shader passes.
+ * @param controller Optional [ShaderController] providing synchronized time and pointer inputs across passes.
  */
 fun Modifier.shaderPipeline(
     pipeline: ShaderPipeline,

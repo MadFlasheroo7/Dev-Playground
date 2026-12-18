@@ -96,6 +96,30 @@ private enum class Palette(val label: String, val colors: List<Color>) {
     RAINBOW("Rainbow", listOf(Color(0xFFFF1744), Color(0xFFFF9100), Color(0xFFFFEA00), Color(0xFF00E676), Color(0xFF2979FF), Color(0xFF651FFF)))
 }
 
+// Color Distribution Mode
+private enum class TextColorStyle(val label: String) {
+    GRADIENT("Smooth Gradient"),
+    STRIPES("Color Stripes")
+}
+
+private fun samplePaletteColor(
+    colors: List<Color>,
+    fraction: Float,
+    isGradient: Boolean = true
+): Color {
+    if (colors.isEmpty()) return Color.White
+    if (colors.size == 1) return colors[0]
+    val clamped = fraction.coerceIn(0f, 1f)
+    if (!isGradient) {
+        val idx = (clamped * colors.size).toInt().coerceIn(0, colors.size - 1)
+        return colors[idx]
+    }
+    val scaled = clamped * (colors.size - 1)
+    val index = scaled.toInt().coerceIn(0, colors.size - 2)
+    val localFraction = scaled - index
+    return androidx.compose.ui.graphics.lerp(colors[index], colors[index + 1], localFraction)
+}
+
 // Return Physics Animation Mode
 private enum class ReturnMode(val label: String) {
     SPRING("Spring (Bounce)"),
@@ -137,6 +161,7 @@ fun ParticleTextScreen(onBack: () -> Unit) {
     var isRepulsionMode by remember { mutableStateOf(true) }
     var enableMesh by remember { mutableStateOf(false) }
     var selectedPalette by remember { mutableStateOf(Palette.CYBERPUNK) }
+    var colorStyle by remember { mutableStateOf(TextColorStyle.GRADIENT) }
     
     // New Feature states
     var returnMode by remember { mutableStateOf(ReturnMode.SPRING) }
@@ -167,7 +192,7 @@ fun ParticleTextScreen(onBack: () -> Unit) {
     }
 
     // Text-to-Pixel Rasterization & Particle Spawning in commonMain (instant reaction to settings sliders/dropdowns)
-    LaunchedEffect(size, debouncedTextInput, densityStep, selectedPalette, textSizeScale, entrancePattern, returnSpeedScale, forceRegenTrigger) {
+    LaunchedEffect(size, debouncedTextInput, densityStep, selectedPalette, colorStyle, textSizeScale, entrancePattern, returnSpeedScale, forceRegenTrigger) {
         if (size == IntSize.Zero || debouncedTextInput.isEmpty()) {
             particles = emptyList()
             return@LaunchedEffect
@@ -231,8 +256,8 @@ fun ParticleTextScreen(onBack: () -> Unit) {
                 // Read alpha channel (range 0.0f to 1.0f in Compose Color)
                 val alpha = pixelMap[x, y].alpha
                 if (alpha > 0.4f) {
-                    val colorIdx = (x / (bmpW.toFloat() / paletteColors.size).coerceAtLeast(1f)).toInt().coerceIn(0, paletteColors.size - 1)
-                    val color = paletteColors[colorIdx]
+                    val frac = if (bmpW > 1) (x.toFloat() / (bmpW - 1)).coerceIn(0f, 1f) else 0f
+                    val color = samplePaletteColor(paletteColors, frac, isGradient = (colorStyle == TextColorStyle.GRADIENT))
                     
                     val txPos = x.toFloat()
                     val tyPos = y.toFloat() + oy
@@ -488,20 +513,6 @@ fun ParticleTextScreen(onBack: () -> Unit) {
                                 center = Offset(p.x, p.y)
                             )
                         }
-
-                        // Draw visual guide for touch radius
-                        pointerPos?.let { pos ->
-                            drawCircle(
-                                color = if (isRepulsionMode) Color(0xFFFF007F).copy(alpha = 0.08f) else Color(0xFF00E5FF).copy(alpha = 0.08f),
-                                radius = interactionRadius,
-                                center = pos
-                            )
-                            drawCircle(
-                                color = if (isRepulsionMode) Color(0xFFFF007F).copy(alpha = 0.35f) else Color(0xFF00E5FF).copy(alpha = 0.35f),
-                                radius = 6f,
-                                center = pos
-                            )
-                        }
                     }
             )
 
@@ -700,6 +711,42 @@ fun ParticleTextScreen(onBack: () -> Unit) {
                                     fontSize = 11.sp,
                                     color = if (isSelected) Color(0xFF00E5FF) else Color(0xFF64748B),
                                     fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Color Distribution Mode (Smooth Gradient vs Color Stripes)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TextColorStyle.values().forEach { style ->
+                            val isSel = colorStyle == style
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSel) Color(0xFF00E5FF).copy(alpha = 0.2f) else Color(0xFF1E1E2E))
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSel) Color(0xFF00E5FF) else Color(0xFF334155),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable {
+                                        colorStyle = style
+                                        forceRegenTrigger++
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = style.label,
+                                    fontSize = 12.sp,
+                                    color = if (isSel) Color(0xFF00E5FF) else Color.White,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
                                 )
                             }
                         }

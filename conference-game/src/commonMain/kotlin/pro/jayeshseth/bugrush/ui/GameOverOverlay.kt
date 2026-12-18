@@ -63,13 +63,14 @@ fun GameOverOverlay(
     triviaCorrect: Int,
     triviaAttempted: Int,
     highestMultiplier: Int,
-    playerHandle: String = "Dev_Kotlin",
+    playerHandle: String = "",
     initialPlayerName: String = playerHandle,
     onTextFieldFocusChanged: (Boolean) -> Unit = {},
     onSubmitScore: (String) -> Unit = {},
-    onViewLeaderboard: () -> Unit = { onSubmitScore(playerHandle) }
+    onViewLeaderboard: () -> Unit = { onSubmitScore(playerHandle) },
+    onReturnToTitle: () -> Unit = {}
 ) {
-    val activeHandle = playerHandle.ifBlank { initialPlayerName.ifBlank { "Dev_Kotlin" } }
+    val activeHandle = playerHandle.ifBlank { initialPlayerName.ifBlank { "OPERATOR" } }
 
     val rankTitle = when {
         finalScore >= 22000 -> "PRINCIPAL BUG HUNTER (GODLIKE)"
@@ -92,6 +93,7 @@ fun GameOverOverlay(
     var startStatBars by remember { mutableStateOf(false) }
     val stampScale = remember { Animatable(2.3f) }
     val stampAlpha = remember { Animatable(0f) }
+    var isActionReady by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         modalAlpha.animateTo(1f, tween(300))
@@ -116,6 +118,8 @@ fun GameOverOverlay(
                 stiffness = Spring.StiffnessMedium
             )
         )
+        delay(400)
+        isActionReady = true
     }
 
     // 2. Rolling Score Animation
@@ -192,22 +196,21 @@ fun GameOverOverlay(
             }
         }
 
-        // Modal Box with Spring Entrance (78% screen width)
+        // Modal Box with Spring Entrance (Spacious 820dp arcade card)
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.78f)
-                .widthIn(min = 680.dp, max = 920.dp)
+                .width(820.dp)
                 .graphicsLayer {
                     scaleX = modalScale.value
                     scaleY = modalScale.value
                     alpha = modalAlpha.value
                 }
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF131A26))
-                .border(2.dp, Color(0xFF00E5FF).copy(alpha = 0.85f), RoundedCornerShape(22.dp))
-                .padding(32.dp),
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xF0101826))
+                .border(2.5.dp, Color(0xFF00E5FF).copy(alpha = 0.9f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 36.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Header & Operator Chip
             Row(
@@ -215,38 +218,49 @@ fun GameOverOverlay(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "DIAGNOSTIC REPORT // RUN COMPLETE",
-                    color = Color(0xFFFFD600),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = ArcadeTheme.pixelHeader,
-                    letterSpacing = 1.sp
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "DIAGNOSTIC REPORT",
+                        color = Color(0xFFFFD600),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = ArcadeTheme.pixelHeader,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = "RUN COMPLETE // TELEMETRY ARCHIVE",
+                        color = Color(0xFF78909C),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = ArcadeTheme.terminalBody,
+                        letterSpacing = 1.sp
+                    )
+                }
 
-                // Operator Pill
+                // Operator Pill (never squished, singleLine, fixed padding)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF1E293B))
-                        .border(1.dp, Color(0xFF00E5FF).copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .background(Color(0xFF162338))
+                        .border(1.5.dp, Color(0xFF00E5FF).copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = "OPERATOR:",
                         color = Color(0xFF90A4AE),
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = ArcadeTheme.terminalBody
                     )
                     Text(
                         text = activeHandle,
                         color = Color(0xFF00E5FF),
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
-                        fontFamily = ArcadeTheme.pixelHeader
+                        fontFamily = ArcadeTheme.pixelHeader,
+                        maxLines = 1
                     )
                 }
             }
@@ -254,24 +268,24 @@ fun GameOverOverlay(
             // Rolling Animated Score Callout
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "FINAL SCORE",
                     color = Color(0xFF80DEEA),
-                    fontSize = 16.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = ArcadeTheme.terminalBody,
-                    letterSpacing = 2.sp
+                    letterSpacing = 3.sp
                 )
                 Row(
                     verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = "$animatedScore",
                         color = Color(0xFF00E5FF),
-                        fontSize = 52.sp,
+                        fontSize = 64.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = ArcadeTheme.pixelHeader,
                         letterSpacing = 2.sp
@@ -279,15 +293,15 @@ fun GameOverOverlay(
                     Text(
                         text = "PTS",
                         color = Color(0xFFFFD600),
-                        fontSize = 22.sp,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = ArcadeTheme.pixelHeader,
-                        modifier = Modifier.padding(bottom = 8.dp)
+                        modifier = Modifier.padding(bottom = 10.dp)
                     )
                 }
             }
 
-            // Rank Badge Plaque
+            // Rank Badge Plaque (single line, no wrap)
             Box(
                 modifier = Modifier
                     .graphicsLayer {
@@ -295,18 +309,19 @@ fun GameOverOverlay(
                         scaleY = stampScale.value
                         alpha = stampAlpha.value
                     }
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF1A2333))
-                    .border(2.dp, rankColor, RoundedCornerShape(10.dp))
+                    .border(2.dp, rankColor, RoundedCornerShape(12.dp))
                     .padding(horizontal = 24.dp, vertical = 10.dp)
             ) {
                 Text(
                     text = "★ $rankTitle ★",
                     color = rankColor,
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = ArcadeTheme.pixelHeader,
-                    letterSpacing = 1.2.sp,
+                    letterSpacing = 1.sp,
+                    maxLines = 1,
                     textAlign = TextAlign.Center
                 )
             }
@@ -315,30 +330,30 @@ fun GameOverOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF0C121D))
-                    .border(1.dp, Color(0xFF1E2D42), RoundedCornerShape(14.dp))
-                    .padding(18.dp),
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF0A0F18))
+                    .border(1.dp, Color(0xFF1E2D42), RoundedCornerShape(16.dp))
+                    .padding(20.dp),
                 horizontalArrangement = Arrangement.SpaceAround
             ) {
                 // Bugs Purged
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = "BUGS PURGED", color = Color(0xFF90A4AE), fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.terminalBody)
-                    Text(text = "$bugsSquashed 💥", color = Color(0xFFFF7043), fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.pixelHeader)
+                    Text(text = "BUGS PURGED", color = Color(0xFF90A4AE), fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.terminalBody)
+                    Text(text = "$bugsSquashed 💥", color = Color(0xFFFF7043), fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.pixelHeader)
                     Box(
                         modifier = Modifier
-                            .width(110.dp)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .width(125.dp)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF263238))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(bugsProgress)
-                                .height(5.dp)
+                                .height(8.dp)
                                 .background(Brush.horizontalGradient(listOf(Color(0xFFFF7043), Color(0xFFFFAB91))))
                         )
                     }
@@ -347,21 +362,21 @@ fun GameOverOverlay(
                 // Gems Collected
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = "GEMS HARVESTED", color = Color(0xFF90A4AE), fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.terminalBody)
-                    Text(text = "$gemsCollected 💎", color = Color(0xFF00E5FF), fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.pixelHeader)
+                    Text(text = "GEMS HARVESTED", color = Color(0xFF90A4AE), fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.terminalBody)
+                    Text(text = "$gemsCollected 💎", color = Color(0xFF00E5FF), fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.pixelHeader)
                     Box(
                         modifier = Modifier
-                            .width(110.dp)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .width(125.dp)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF263238))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(gemsProgress)
-                                .height(5.dp)
+                                .height(8.dp)
                                 .background(Brush.horizontalGradient(listOf(Color(0xFF00E5FF), Color(0xFF80D8FF))))
                         )
                     }
@@ -370,21 +385,21 @@ fun GameOverOverlay(
                 // Kotlin Q&A
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = "KOTLIN Q&A", color = Color(0xFF90A4AE), fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.terminalBody)
-                    Text(text = "$triviaCorrect / $triviaAttempted 🧠", color = Color(0xFF76FF03), fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.pixelHeader)
+                    Text(text = "KOTLIN Q&A", color = Color(0xFF90A4AE), fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.terminalBody)
+                    Text(text = "$triviaCorrect / $triviaAttempted 🧠", color = Color(0xFF76FF03), fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.pixelHeader)
                     Box(
                         modifier = Modifier
-                            .width(110.dp)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .width(125.dp)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF263238))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(triviaProgress)
-                                .height(5.dp)
+                                .height(8.dp)
                                 .background(Brush.horizontalGradient(listOf(Color(0xFF76FF03), Color(0xFFB2FF59))))
                         )
                     }
@@ -393,62 +408,116 @@ fun GameOverOverlay(
                 // Peak Multiplier
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = "PEAK MULTIPLIER", color = Color(0xFF90A4AE), fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.terminalBody)
-                    Text(text = "${highestMultiplier}X 🔥", color = Color(0xFFFF9100), fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.pixelHeader)
+                    Text(text = "PEAK MULTIPLIER", color = Color(0xFF90A4AE), fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.terminalBody)
+                    Text(text = "${highestMultiplier}X 🔥", color = Color(0xFFFF9100), fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = ArcadeTheme.pixelHeader)
                     Box(
                         modifier = Modifier
-                            .width(110.dp)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .width(125.dp)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF263238))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(multProgress)
-                                .height(5.dp)
+                                .height(8.dp)
                                 .background(Brush.horizontalGradient(listOf(Color(0xFFFF9100), Color(0xFFFFD54F))))
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Strictly One Button: [🏆 VIEW LEADERBOARD]
+            // Action Buttons: [🏆 VIEW LEADERBOARD] and [🏠 RETURN TO TITLE]
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF00E5FF))
-                        .border(2.dp, buttonGlowColor, RoundedCornerShape(14.dp))
-                        .clickable {
-                            onViewLeaderboard()
-                        }
-                        .padding(horizontal = 48.dp, vertical = 16.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .graphicsLayer { alpha = if (isActionReady) 1f else 0.45f }
+                            .background(Color(0xFF00E5FF))
+                            .border(2.dp, if (isActionReady) buttonGlowColor else Color(0xFF00E5FF).copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                            .clickable(enabled = isActionReady) {
+                                onViewLeaderboard()
+                            }
+                            .padding(horizontal = 32.dp, vertical = 14.dp)
+                    ) {
+                        Text(
+                            text = "🏆 VIEW LEADERBOARD",
+                            color = Color(0xFF0A0E14),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = ArcadeTheme.pixelHeader,
+                            letterSpacing = 1.sp
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .graphicsLayer { alpha = if (isActionReady) 1f else 0.45f }
+                            .background(Color(0xFF1B2A3D))
+                            .border(2.dp, Color(0xFF546E7A), RoundedCornerShape(14.dp))
+                            .clickable(enabled = isActionReady) {
+                                onReturnToTitle()
+                            }
+                            .padding(horizontal = 32.dp, vertical = 14.dp)
+                    ) {
+                        Text(
+                            text = "🏠 RETURN TO TITLE",
+                            color = Color(0xFFE0E0E0),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = ArcadeTheme.pixelHeader,
+                            letterSpacing = 1.sp
+                        )
+                    }
+                }
+
+                if (!isActionReady) {
                     Text(
-                        text = "🏆 VIEW LEADERBOARD",
-                        color = Color(0xFF0A0E14),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black,
+                        text = "ARCHIVING TELEMETRY... PLEASE WAIT",
+                        color = Color(0xFFFFD600),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
                         fontFamily = ArcadeTheme.pixelHeader,
                         letterSpacing = 1.sp
                     )
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "[ENTER / SPACE / A] LEADERBOARD",
+                            color = Color(0xFF00E5FF),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = ArcadeTheme.pixelHeader
+                        )
+                        Text(
+                            text = "•",
+                            color = Color(0xFF546E7A),
+                            fontSize = 11.sp
+                        )
+                        Text(
+                            text = "[ESC / BACK] RETURN TO TITLE",
+                            color = Color(0xFF90A4AE),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = ArcadeTheme.pixelHeader
+                        )
+                    }
                 }
-
-                Text(
-                    text = "PRESS [SPACE] OR [ENTER] TO CONTINUE",
-                    color = Color(0xFF78909C),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = ArcadeTheme.terminalBody,
-                    letterSpacing = 0.5.sp
-                )
             }
         }
     }

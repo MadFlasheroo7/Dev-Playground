@@ -55,7 +55,7 @@ class ProjectileVoxelActor(
         posX += dirX * speed * deltaTimeInMilliseconds
         posY += dirY * speed * deltaTimeInMilliseconds
 
-        if (posX < 60f || posX > 3740f || posY < 60f || posY > 3740f) {
+        if (posX < 60f || posX > 6140f || posY < 60f || posY > 6140f) {
             isDestroyed = true
         }
 

@@ -1,87 +1,146 @@
 package io.github.shaderengine.modifiers
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import io.github.shaderengine.core.ShaderController
 import io.github.shaderengine.core.UniformBuffer
 
 /**
- * Double-buffered ping-pong shader canvas.
+ * Renders a double-buffered ping-pong procedural shader with temporal frame persistence.
  *
- * Maintains two offscreen hardware-accelerated [ImageBitmap] buffers swapped per frame,
- * allowing shaders to sample [uniform shader uPreviousFrame] to produce persistent
- * wake trails, liquid advection, and decaying fluid effects.
+ * Maintains two hardware-accelerated offscreen buffers swapped per frame, feeding the previous
+ * rendered frame back into the shader as an input sampler named `uPreviousFrame`. This enables
+ * visual effects requiring temporal memory:
+ * - Particle wake trails and motion blur
+ * - Liquid advection and smoke diffusion
+ * - Conway's Game of Life / cellular automata
+ * - Decaying optical feedback loops
+ *
+ * Automatically deallocates offscreen buffers when detached or removed from composition.
+ *
+ * Example:
+ * ```kotlin
+ * val controller = rememberShaderController(NeonSmokeTrailPreset.CODE)
+ *
+ * Box(
+ *     modifier = Modifier
+ *         .fillMaxSize()
+ *         .shaderPointerInput(controller)
+ *         .persistentShaderCanvas(controller) {
+ *             float("uDecayRate", 0.98f) // Controls how fast trails dissipate
+ *         }
+ * )
+ * ```
+ *
+ * @param controller The [ShaderController] managing shader execution and uniforms.
+ * @param uniforms Optional lambda to inject custom uniforms into the [UniformBuffer] on each frame tick.
  */
 fun Modifier.persistentShaderCanvas(
     controller: ShaderController,
     uniforms: (UniformBuffer.(controller: ShaderController) -> Unit)? = null
-): Modifier = this
-    .graphicsLayer {
-        // Continuous hardware layer invalidation hooked to the 60/120 FPS clock
-        val t = controller.timeSeconds
+): Modifier = this.then(PersistentShaderElement(controller, uniforms))
+
+private data class PersistentShaderElement(
+    val controller: ShaderController,
+    val uniforms: (UniformBuffer.(controller: ShaderController) -> Unit)? = null
+) : ModifierNodeElement<PersistentShaderNode>() {
+    override fun create(): PersistentShaderNode = PersistentShaderNode(controller, uniforms)
+    override fun update(node: PersistentShaderNode) { node.update(controller, uniforms) }
+    override fun InspectorInfo.inspectableProperties() {
+        name = "persistentShaderCanvas"
+        properties["controller"] = controller
     }
-    .drawWithCache {
-        var frontBuffer: ImageBitmap? = null
-        var backBuffer: ImageBitmap? = null
-        var frontCanvas: Canvas? = null
-        var backCanvas: Canvas? = null
-        val drawScope = CanvasDrawScope()
+}
 
-        onDrawBehind {
-            val w = size.width.toInt().coerceAtLeast(1)
-            val h = size.height.toInt().coerceAtLeast(1)
+private class PersistentShaderNode(
+    private var controller: ShaderController,
+    private var uniforms: (UniformBuffer.(controller: ShaderController) -> Unit)?
+) : Modifier.Node(), DrawModifierNode {
 
-            if (frontBuffer == null || frontBuffer?.width != w || frontBuffer?.height != h) {
-                frontBuffer = ImageBitmap(w, h)
-                backBuffer = ImageBitmap(w, h)
-                frontCanvas = Canvas(frontBuffer!!)
-                backCanvas = Canvas(backBuffer!!)
-            }
+    private var frontBuffer: ImageBitmap? = null
+    private var backBuffer: ImageBitmap? = null
+    private var frontCanvas: Canvas? = null
+    private var backCanvas: Canvas? = null
+    private val canvasDrawScope = CanvasDrawScope()
 
-            val currentFront = frontBuffer!!
-            val currentBack = backBuffer!!
-            val canvas = backCanvas!!
+    fun update(
+        controller: ShaderController,
+        uniforms: (UniformBuffer.(controller: ShaderController) -> Unit)?
+    ) {
+        this.controller = controller
+        this.uniforms = uniforms
+        invalidateDraw()
+    }
 
-            val buffer = controller.uniformBuffer
+    override fun onReset() {
+        super.onReset()
+        frontBuffer = null
+        backBuffer = null
+        frontCanvas = null
+        backCanvas = null
+    }
 
-            // Inject standard geometric and dynamic uniforms
-            buffer.vec2("uResolution", size.width, size.height)
-            buffer.vec2("resolution", size.width, size.height)
+    override fun onDetach() {
+        super.onDetach()
+        frontBuffer = null
+        backBuffer = null
+        frontCanvas = null
+        backCanvas = null
+    }
 
-            buffer.float("uTime", controller.timeSeconds)
-            buffer.float("time", controller.timeSeconds)
+    override fun ContentDrawScope.draw() {
+        val w = size.width.toInt().coerceAtLeast(1)
+        val h = size.height.toInt().coerceAtLeast(1)
 
-            buffer.vec2("uTouch", controller.smoothPointer)
-            buffer.vec2("pointer", controller.smoothPointer)
+        if (frontBuffer == null || frontBuffer?.width != w || frontBuffer?.height != h) {
+            frontBuffer = ImageBitmap(w, h)
+            backBuffer = ImageBitmap(w, h)
+            frontCanvas = Canvas(frontBuffer!!)
+            backCanvas = Canvas(backBuffer!!)
+        }
 
-            buffer.vec2("uVelocity", controller.pointerVelocity)
-            buffer.vec2("velocity", controller.pointerVelocity)
+        val currentFront = frontBuffer!!
+        val currentBack = backBuffer!!
+        val canvas = backCanvas!!
 
-            buffer.float("uStrength", controller.pointerStrength)
-            buffer.float("pointerStrength", controller.pointerStrength)
+        val buffer = controller.uniformBuffer
 
-            buffer.vec2("uTilt", controller.tilt)
-            buffer.vec2("tilt", controller.tilt)
+        // Inject standard geometric and dynamic uniforms
+        buffer.vec2("uResolution", size.width, size.height)
+        buffer.vec2("resolution", size.width, size.height)
 
-            buffer.vec2("uGyro", controller.gyroVector)
-            buffer.vec2("gyro", controller.gyroVector)
+        buffer.float("uTime", controller.timeSeconds)
+        buffer.float("time", controller.timeSeconds)
 
-            buffer.float("uSpecularBoost", 1.0f)
+        buffer.vec2("uTouch", controller.smoothPointer)
+        buffer.vec2("pointer", controller.smoothPointer)
 
-            // Feed previous frame as uPreviousFrame input shader
-            buffer.shader("uPreviousFrame", currentFront)
+        buffer.vec2("uVelocity", controller.pointerVelocity)
+        buffer.vec2("velocity", controller.pointerVelocity)
 
-            // User uniforms
-            uniforms?.invoke(buffer, controller)
+        buffer.float("uStrength", controller.pointerStrength)
+        buffer.float("pointerStrength", controller.pointerStrength)
 
-            // Render current frame into backBuffer with direct source replacement
-            val brush = controller.platformShader.toBrush()
-            drawScope.draw(
+        buffer.float("uSpecularBoost", 1.0f)
+
+        // Feed previous frame as uPreviousFrame input shader
+        buffer.shader("uPreviousFrame", currentFront)
+
+        // User uniforms
+        uniforms?.invoke(buffer, controller)
+
+        // Render current frame into backBuffer with direct source replacement
+        val brush = controller.platformShader.toBrush()
+        val drawSuccess = runCatching {
+            canvasDrawScope.draw(
                 density = this,
                 layoutDirection = layoutDirection,
                 canvas = canvas,
@@ -89,15 +148,24 @@ fun Modifier.persistentShaderCanvas(
             ) {
                 drawRect(brush = brush, blendMode = BlendMode.Src)
             }
+        }.isSuccess
 
-            // Draw current rendered frame to screen
+        if (drawSuccess) {
+            // Draw current rendered frame to screen behind content
             drawImage(currentBack)
-
-            // Ping-pong swap buffers and canvases
-            frontBuffer = currentBack
-            backBuffer = currentFront
-            val tempCanvas = frontCanvas
-            frontCanvas = backCanvas
-            backCanvas = tempCanvas
+        } else {
+            // Direct hardware fallback if software offscreen canvas is unsupported (e.g. Android RuntimeShader)
+            drawRect(brush = brush)
         }
+
+        // Draw child content on top of background
+        drawContent()
+
+        // Ping-pong swap buffers and canvases
+        frontBuffer = currentBack
+        backBuffer = currentFront
+        val tempCanvas = frontCanvas
+        frontCanvas = backCanvas
+        backCanvas = tempCanvas
     }
+}

@@ -18,7 +18,6 @@ enum class WallpaperSceneType(
     val id: String,
     val title: String,
     val subtitle: String,
-    val icon: String,
     val primaryColorHex: Long,
     val secondaryColorHex: Long,
     val accentColorHex: Long
@@ -27,7 +26,6 @@ enum class WallpaperSceneType(
         id = "deep_nebula",
         title = "Deep Nebula",
         subtitle = "Gas clouds • graviton vortex • stellar dust",
-        icon = "✦",
         primaryColorHex = 0xFF090615,
         secondaryColorHex = 0xFF28114B,
         accentColorHex = 0xFFC084FC
@@ -36,7 +34,6 @@ enum class WallpaperSceneType(
         id = "event_horizon",
         title = "Event Horizon",
         subtitle = "Singularity • photon ring • relativistic accretion",
-        icon = "◎",
         primaryColorHex = 0xFF040407,
         secondaryColorHex = 0xFF1E0D05,
         accentColorHex = 0xFFFF9E0B
@@ -45,7 +42,6 @@ enum class WallpaperSceneType(
         id = "sakura_dusk",
         title = "Sakura Dusk",
         subtitle = "Mount Fuji sunset • drifting petals • gravity wind",
-        icon = "🌸",
         primaryColorHex = 0xFF25142E,
         secondaryColorHex = 0xFF5B1E48,
         accentColorHex = 0xFFF472B6
@@ -54,7 +50,6 @@ enum class WallpaperSceneType(
         id = "neo_tokyo",
         title = "Neo Tokyo",
         subtitle = "Rain on glass • neon kanji • chromatic wash",
-        icon = "⚡",
         primaryColorHex = 0xFF080B16,
         secondaryColorHex = 0xFF141936,
         accentColorHex = 0xFF06B6D4
@@ -63,7 +58,6 @@ enum class WallpaperSceneType(
         id = "hyperspace_4d",
         title = "4D Hyperspace",
         subtitle = "Rotating Tesseract • SO(4) projection • hyperplane tilt",
-        icon = "🧊",
         primaryColorHex = 0xFF050811,
         secondaryColorHex = 0xFF0A2239,
         accentColorHex = 0xFF38BDF8
@@ -72,7 +66,6 @@ enum class WallpaperSceneType(
         id = "eulerian_fluid",
         title = "Eulerian Fluid",
         subtitle = "Navier-Stokes advection • touch dye plumes",
-        icon = "🌊",
         primaryColorHex = 0xFF030712,
         secondaryColorHex = 0xFF111827,
         accentColorHex = 0xFF10B981
@@ -81,7 +74,6 @@ enum class WallpaperSceneType(
         id = "matrix_rain",
         title = "Matrix Rain",
         subtitle = "Digital phosphor stream • glyph cascade • touch shock",
-        icon = "🟩",
         primaryColorHex = 0xFF020904,
         secondaryColorHex = 0xFF05200C,
         accentColorHex = 0xFF22C55E
@@ -90,7 +82,6 @@ enum class WallpaperSceneType(
         id = "aurora_borealis",
         title = "Aurora Borealis",
         subtitle = "Ionized ribbons • solar wind sway • geomagnetic glow",
-        icon = "🌌",
         primaryColorHex = 0xFF020B14,
         secondaryColorHex = 0xFF052B28,
         accentColorHex = 0xFF2DD4BF

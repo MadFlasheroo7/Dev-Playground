@@ -92,7 +92,7 @@ fun PauseOverlay(
                     letterSpacing = 2.sp
                 )
                 Text(
-                    text = "  [ESC / ENTER / SPACE]",
+                    text = "  [START / RT / A / ESC / ENTER]",
                     color = Color(0xFF888899),
                     fontSize = 10.sp,
                     fontFamily = ArcadeTheme.pixelHeader,
@@ -122,7 +122,7 @@ fun PauseOverlay(
                     letterSpacing = 2.sp
                 )
                 Text(
-                    text = "  [Q]",
+                    text = "  [B / SELECT / Q]",
                     color = Color(0xFF888899),
                     fontSize = 10.sp,
                     fontFamily = ArcadeTheme.pixelHeader,

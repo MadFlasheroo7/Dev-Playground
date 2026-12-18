@@ -42,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pro.jayeshseth.devcontrols.composevideo.*
+import pro.jayeshseth.devcontrols.util.fmt
+import kotlin.random.Random
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -326,7 +328,7 @@ private fun PreviewTab(controller: ComposeVideoController) {
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 InfoChip("Frames", "${controller.totalFrames}")
                 InfoChip("FPS", "${controller.fps}")
-                InfoChip("Duration", "${"%.1f".format(controller.durationMs / 1000f)}s")
+                InfoChip("Duration", "${fmt(controller.durationMs / 1000f, 1)}s")
             }
         }
     }
@@ -352,21 +354,21 @@ private fun EffectsTab(controller: ComposeVideoController) {
                 "Brightness",
                 controller.brightness,
                 0.2f..3f,
-                "${"%.2f".format(controller.brightness)}"
+                fmt(controller.brightness, 2)
             ) { controller.brightness = it }
 
             EffectSlider(
                 "Contrast",
                 controller.contrast,
                 0.2f..3f,
-                "${"%.2f".format(controller.contrast)}"
+                fmt(controller.contrast, 2)
             ) { controller.contrast = it }
 
             EffectSlider(
                 "Saturation",
                 controller.saturation,
                 0f..3f,
-                "${"%.2f".format(controller.saturation)}"
+                fmt(controller.saturation, 2)
             ) { controller.saturation = it }
 
             Text("Quick Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -425,18 +427,18 @@ private fun EffectsTab(controller: ComposeVideoController) {
                         "In Point",
                         controller.trimStart,
                         0f..(controller.trimEnd - 0.05f).coerceAtLeast(0f),
-                        "${"%.1f".format(controller.trimStart * controller.durationMs / 1000f)}s"
+                        "${fmt(controller.trimStart * controller.durationMs / 1000f, 1)}s"
                     ) { controller.trimStart = it }
 
                     EffectSlider(
                         "Out Point",
                         controller.trimEnd,
                         (controller.trimStart + 0.05f).coerceAtMost(1f)..1f,
-                        "${"%.1f".format(controller.trimEnd * controller.durationMs / 1000f)}s"
+                        "${fmt(controller.trimEnd * controller.durationMs / 1000f, 1)}s"
                     ) { controller.trimEnd = it }
 
                     Text(
-                        "Segment: ${"%.1f".format((controller.trimEnd - controller.trimStart) * controller.durationMs / 1000f)}s",
+                        "Segment: ${fmt((controller.trimEnd - controller.trimStart) * controller.durationMs / 1000f, 1)}s",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF6C7BFF)
                     )
@@ -510,7 +512,7 @@ private fun ExportTab(controller: ComposeVideoController, onExport: () -> Unit) 
                 SummaryRow("Preset", "${selectedAnimationTemplate.icon} ${selectedAnimationTemplate.title}")
                 SummaryRow("Resolution", "${controller.resolution.width} × ${controller.resolution.height}")
                 SummaryRow("Frame Rate", "${controller.fps} fps")
-                SummaryRow("Duration", "${controller.durationMs}ms (${"%.1f".format(controller.durationMs / 1000f)}s)")
+                SummaryRow("Duration", "${controller.durationMs}ms (${fmt(controller.durationMs / 1000f, 1)}s)")
                 SummaryRow("Total Frames", "${controller.totalFrames}")
                 SummaryRow("Audio", if (controller.audioUriString != null) "✓ Included" else "✗ None")
                 SummaryRow("Effects", "${controller.effects.size}")
@@ -818,7 +820,7 @@ private fun TimelineScrubber(controller: ComposeVideoController) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("0s", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${"%.1f".format(controller.durationMs / 1000f)}s", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${fmt(controller.durationMs / 1000f, 1)}s", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box(
             Modifier
@@ -858,7 +860,7 @@ private fun TimelineScrubber(controller: ComposeVideoController) {
 
 @Composable
 fun AudioWaveformView(progress: Float, modifier: Modifier = Modifier) {
-    val heights = remember { List(60) { (0.2f + Math.random().toFloat() * 0.8f) } }
+    val heights = remember { List(60) { (0.2f + Random.nextFloat() * 0.8f) } }
     Canvas(modifier) {
         val barW = size.width / heights.size
         heights.forEachIndexed { i, h ->
@@ -888,7 +890,7 @@ fun EffectCard(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun EffectSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, valueLabel: String = "%.2f".format(value), onValueChange: (Float) -> Unit) {
+fun EffectSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, valueLabel: String = fmt(value, 2), onValueChange: (Float) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -915,9 +917,9 @@ fun SummaryRow(label: String, value: String) {
 }
 
 private fun effectSummary(effect: VideoEffect): String = when (effect) {
-    is VideoEffect.Brightness -> "Brightness(${"%.2f".format(effect.factor)})"
-    is VideoEffect.Contrast -> "Contrast(${"%.2f".format(effect.factor)})"
-    is VideoEffect.Saturation -> "Saturation(${"%.2f".format(effect.factor)})"
+    is VideoEffect.Brightness -> "Brightness(${fmt(effect.factor, 2)})"
+    is VideoEffect.Contrast -> "Contrast(${fmt(effect.factor, 2)})"
+    is VideoEffect.Saturation -> "Saturation(${fmt(effect.factor, 2)})"
     is VideoEffect.Blur -> "Blur(radius=${effect.radius}px)"
     is VideoEffect.Trim -> "Trim(${effect.startMs}ms..${effect.endMs}ms)"
     is VideoEffect.SpeedRamp -> "SpeedRamp(x${effect.factor})"

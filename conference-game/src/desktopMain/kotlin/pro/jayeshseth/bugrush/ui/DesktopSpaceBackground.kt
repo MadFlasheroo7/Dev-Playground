@@ -112,6 +112,9 @@ class DesktopSpaceBackground : SpaceBackground {
     private var builder: RuntimeShaderBuilder? = null
     private var lastPaint: Paint? = null
     private val startTimeMs = System.currentTimeMillis()
+    private var cachedRect: Rect? = null
+    private var cachedW: Float = -1f
+    private var cachedH: Float = -1f
 
     init {
         try {
@@ -139,10 +142,21 @@ class DesktopSpaceBackground : SpaceBackground {
             b.uniform("time", time)
             b.uniform("cameraOffset", cameraX, cameraY)
             b.uniform("kernelPanic", if (isKernelPanic) 1.0f else 0.0f)
+
+            // Immediately release prior native Skia shader to avoid native memory leak & GC spikes
+            paint.shader?.close()
             paint.shader = b.makeShader()
+
+            if (cachedRect == null || cachedW != viewportWidth || cachedH != viewportHeight) {
+                cachedW = viewportWidth
+                cachedH = viewportHeight
+                cachedRect = Rect.makeWH(viewportWidth, viewportHeight)
+            }
+            val rect = cachedRect ?: Rect.makeWH(viewportWidth, viewportHeight)
+
             scope.drawIntoCanvas { canvas ->
                 canvas.skiaCanvas.drawRect(
-                    Rect.makeWH(viewportWidth, viewportHeight),
+                    rect,
                     paint
                 )
             }

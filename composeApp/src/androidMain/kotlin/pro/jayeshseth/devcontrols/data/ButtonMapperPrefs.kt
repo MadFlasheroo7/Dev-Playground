@@ -27,32 +27,32 @@ enum class TriggerCondition(val label: String) {
     }
 }
 
-enum class ButtonAction(val label: String, val icon: String) {
-    DEFAULT("Default / Do Nothing", "⚪"),
+enum class ButtonAction(val label: String) {
+    DEFAULT("Default / Do Nothing"),
     // Global Accessibility Actions
-    SCREENSHOT("Take Screenshot", "📸"),
-    NOTIFICATIONS("Notification Shade", "🔔"),
-    QUICK_SETTINGS("Quick Settings", "⚡"),
-    LOCK_SCREEN("Lock Screen", "🔒"),
-    RECENTS("Recent Apps", "🗂️"),
-    HOME("Home Screen", "🏠"),
-    BACK("Back", "◀️"),
-    POWER_DIALOG("Power Menu", "⏻"),
-    SPLIT_SCREEN("Split Screen", "◫"),
+    SCREENSHOT("Take Screenshot"),
+    NOTIFICATIONS("Notification Shade"),
+    QUICK_SETTINGS("Quick Settings"),
+    LOCK_SCREEN("Lock Screen"),
+    RECENTS("Recent Apps"),
+    HOME("Home Screen"),
+    BACK("Back"),
+    POWER_DIALOG("Power Menu"),
+    SPLIT_SCREEN("Split Screen"),
     // Sound & Device Controls
-    CYCLE_RINGER("Cycle Ringer Mode", "🔕"),
-    TOGGLE_DND("Toggle Do Not Disturb", "⛔"),
-    TOGGLE_AUTO_ROTATE("Toggle Auto-Rotate", "🔄"),
-    TOGGLE_FLASHLIGHT("Toggle Flashlight", "🔦"),
-    TOGGLE_MUTE("Toggle Mute", "🔇"),
-    PLAY_PAUSE("Play / Pause Media", "⏯️"),
-    SKIP_NEXT("Next Track", "⏭️"),
-    SKIP_PREV("Previous Track", "⏮️"),
+    CYCLE_RINGER("Cycle Ringer Mode"),
+    TOGGLE_DND("Toggle Do Not Disturb"),
+    TOGGLE_AUTO_ROTATE("Toggle Auto-Rotate"),
+    TOGGLE_FLASHLIGHT("Toggle Flashlight"),
+    TOGGLE_MUTE("Toggle Mute"),
+    PLAY_PAUSE("Play / Pause Media"),
+    SKIP_NEXT("Next Track"),
+    SKIP_PREV("Previous Track"),
     // Shortcuts
-    LAUNCH_CAMERA("Launch Camera", "📷"),
-    OPEN_ASSISTANT("Open Assistant", "🎙️"),
-    LAUNCH_APP("Launch App...", "🚀"),
-    OPEN_DEV_OPTIONS("Developer Options", "🛠️");
+    LAUNCH_CAMERA("Launch Camera"),
+    OPEN_ASSISTANT("Open Assistant"),
+    LAUNCH_APP("Launch App..."),
+    OPEN_DEV_OPTIONS("Developer Options");
 
     companion object {
         fun fromName(name: String?): ButtonAction {

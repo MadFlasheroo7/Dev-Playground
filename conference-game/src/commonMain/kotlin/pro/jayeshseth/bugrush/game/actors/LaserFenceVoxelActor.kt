@@ -65,7 +65,7 @@ class LaserFenceVoxelActor(
     /**
      * Checks if a world position (px, py) intersects the active laser beam segment.
      */
-    fun isPointNearBeam(px: Float, py: Float, tolerance: Float = 20f): Boolean {
+    fun isPointNearBeam(px: Float, py: Float, tolerance: Float = 24f): Boolean {
         if (!isLaserActive) return false
         val dx = x2 - x1
         val dy = y2 - y1
@@ -106,12 +106,15 @@ class LaserFenceVoxelActor(
         emitPylon(x1, y1)
         emitPylon(x2, y2)
 
-        // Dynamic Laser Beam Segments
+        // Dynamic Laser Beam Segments (dynamically scaled for continuous, gap-free beam)
         if (isLaserActive) {
-            val segments = 8
-            val beamAlpha = 0.75f + 0.25f * pulse
+            val dx = x2 - x1
+            val dy = y2 - y1
+            val beamLength = kotlin.math.sqrt(dx * dx + dy * dy)
+            val segments = (beamLength / 18f).toInt().coerceAtLeast(8)
+            val beamAlpha = 0.80f + 0.20f * pulse
             val activeBeamColor = laserColor.copy(alpha = beamAlpha)
-            val coreColor = Color.White.copy(alpha = 0.9f)
+            val coreColor = Color.White.copy(alpha = 0.95f)
 
             for (i in 0..segments) {
                 val frac = i.toFloat() / segments.toFloat()
@@ -125,9 +128,9 @@ class LaserFenceVoxelActor(
                         x = bx,
                         y = by,
                         z = bz - 2f,
-                        sizeX = 14f,
-                        sizeY = 14f,
-                        sizeZ = 8f,
+                        sizeX = 16f,
+                        sizeY = 16f,
+                        sizeZ = 10f,
                         baseColor = activeBeamColor
                     )
                 )
@@ -137,9 +140,9 @@ class LaserFenceVoxelActor(
                         x = bx,
                         y = by,
                         z = bz,
-                        sizeX = 6f,
-                        sizeY = 6f,
-                        sizeZ = 4f,
+                        sizeX = 8f,
+                        sizeY = 8f,
+                        sizeZ = 6f,
                         baseColor = coreColor
                     )
                 )

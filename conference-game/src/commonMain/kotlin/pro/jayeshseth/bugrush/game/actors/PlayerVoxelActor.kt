@@ -36,12 +36,17 @@ enum class WeaponType(val displayName: String, val fireRateMs: Int, val ammoCost
     HEAVY_RAILGUN("Heavy Railgun [2 DMG]", 360, 5),
     TRIPLE_SPREAD("Triple Spread Blaster", 130, 3),
     PLASMA_FLAK_CANNON("Plasma Flak Cannon [5-WAY]", 180, 5),
-    NOVA_360_BLASTER("Nova 360 Blaster [16-WAY]", 450, 16)
+    NOVA_360_BLASTER("Nova 360 Blaster [16-WAY]", 450, 16),
+    HYPER_PLASMA_GATLING("Hyper Plasma Gatling [EVOLVED]", 110, 1),
+    QUAD_HELIX_DISRUPTOR("Quad-Helix Disruptor [EVOLVED]", 130, 2),
+    QUANTUM_SINGULARITY_CANNON("Quantum Singularity Cannon [EVOLVED]", 260, 4);
+
+    val isEvolved: Boolean get() = this == HYPER_PLASMA_GATLING || this == QUAD_HELIX_DISRUPTOR || this == QUANTUM_SINGULARITY_CANNON
 }
 
 class PlayerVoxelActor(
-    initialX: Float = 1900f,
-    initialY: Float = 1900f,
+    initialX: Float = 2300f,
+    initialY: Float = 2300f,
     var archetype: PlayerArchetype = PlayerArchetype.CYBER_CODER
 ) : Actor, Visible, Dynamic, Unique, KeyboardInputAware, GamepadInputAware {
 
@@ -78,18 +83,11 @@ class PlayerVoxelActor(
     var isFirewallShieldActive: Boolean = false
     var firewallRechargeTimerMs: Int = 0
 
-    // Active Weapon (supports cheat-code cycling across all 5 guns)
+    // Active Weapon
     var activeWeapon: WeaponType = when (archetype) {
         PlayerArchetype.KOTLIN_BOT -> WeaponType.TWIN_PULSE
         PlayerArchetype.ARCH_DEV -> WeaponType.HEAVY_RAILGUN
         PlayerArchetype.CYBER_CODER -> WeaponType.RAPID_BYTE_BLASTER
-    }
-
-    fun cycleWeapon(): WeaponType {
-        val weapons = WeaponType.values()
-        val nextIdx = (activeWeapon.ordinal + 1) % weapons.size
-        activeWeapon = weapons[nextIdx]
-        return activeWeapon
     }
 
     // Aim Heading (supports independent mouse aiming, twin-stick, and target assist)
@@ -135,8 +133,8 @@ class PlayerVoxelActor(
     }
 
     fun applyKnockback(dirX: Float, dirY: Float, force: Float = 70f) {
-        val targetX = (posX + dirX * force).coerceIn(80f, 3720f)
-        val targetY = (posY + dirY * force).coerceIn(80f, 3720f)
+        val targetX = (posX + dirX * force).coerceIn(60f, 6140f)
+        val targetY = (posY + dirY * force).coerceIn(60f, 6140f)
         if (canMoveTo(targetX, targetY, collisionRadius)) {
             posX = targetX
             posY = targetY
@@ -323,6 +321,56 @@ class PlayerVoxelActor(
                     )
                 )
             }
+            WeaponType.HYPER_PLASMA_GATLING -> {
+                shootCooldownMs = (WeaponType.HYPER_PLASMA_GATLING.fireRateMs * cooldownMod).toInt()
+                val angle = kotlin.math.atan2(ny, nx)
+                listOf(angle - 0.08f, angle, angle + 0.08f).forEach { a ->
+                    projectiles.add(
+                        ProjectileVoxelActor(
+                            posX = posX + cos(a) * 26f,
+                            posY = posY + sin(a) * 26f,
+                            dirX = cos(a),
+                            dirY = sin(a),
+                            isPlayerProjectile = true,
+                            damage = 2,
+                            isSuperCharge = true
+                        )
+                    )
+                }
+            }
+            WeaponType.QUAD_HELIX_DISRUPTOR -> {
+                shootCooldownMs = (WeaponType.QUAD_HELIX_DISRUPTOR.fireRateMs * cooldownMod).toInt()
+                val offsets = listOf(-12f, -4f, 4f, 12f)
+                offsets.forEach { offset ->
+                    val perpX = -ny * offset
+                    val perpY = nx * offset
+                    projectiles.add(
+                        ProjectileVoxelActor(
+                            posX = posX + nx * 24f + perpX,
+                            posY = posY + ny * 24f + perpY,
+                            dirX = nx,
+                            dirY = ny,
+                            isPlayerProjectile = true,
+                            damage = 2,
+                            isSuperCharge = true
+                        )
+                    )
+                }
+            }
+            WeaponType.QUANTUM_SINGULARITY_CANNON -> {
+                shootCooldownMs = (WeaponType.QUANTUM_SINGULARITY_CANNON.fireRateMs * cooldownMod).toInt()
+                projectiles.add(
+                    ProjectileVoxelActor(
+                        posX = posX + nx * 30f,
+                        posY = posY + ny * 30f,
+                        dirX = nx,
+                        dirY = ny,
+                        isPlayerProjectile = true,
+                        damage = 4,
+                        isSuperCharge = true
+                    )
+                )
+            }
         }
         return projectiles
     }
@@ -333,8 +381,8 @@ class PlayerVoxelActor(
         val dist = sqrt(dx * dx + dy * dy)
         if (dist < minDistance && dist > 0.001f) {
             val overlap = minDistance - dist
-            val targetX = (posX + (dx / dist) * overlap).coerceIn(60f, 3740f)
-            val targetY = (posY + (dy / dist) * overlap).coerceIn(60f, 3740f)
+            val targetX = (posX + (dx / dist) * overlap).coerceIn(60f, 6140f)
+            val targetY = (posY + (dy / dist) * overlap).coerceIn(60f, 6140f)
             if (canMoveTo(targetX, targetY, collisionRadius)) {
                 posX = targetX
                 posY = targetY
@@ -405,12 +453,14 @@ class PlayerVoxelActor(
     }
 
     override fun onGamepadButtonPressed(gamepad: GamepadState, button: GamepadButton) {
-        if (button == GamepadButton.WEST || button == GamepadButton.RIGHT_SHOULDER || button == GamepadButton.RIGHT_TRIGGER) {
-            onFireWeaponTriggered()
-        }
-        if (button == GamepadButton.SOUTH || button == GamepadButton.LEFT_SHOULDER || button == GamepadButton.EAST) {
-            if (triggerDash()) {
-                onDashTriggered()
+        if (!isPaused && !isMovementLocked) {
+            if (button == GamepadButton.WEST || button == GamepadButton.RIGHT_SHOULDER || button == GamepadButton.RIGHT_TRIGGER) {
+                onFireWeaponTriggered()
+            }
+            if (button == GamepadButton.SOUTH || button == GamepadButton.LEFT_SHOULDER || button == GamepadButton.EAST) {
+                if (triggerDash()) {
+                    onDashTriggered()
+                }
             }
         }
         onGamepadButton(button)
@@ -464,8 +514,8 @@ class PlayerVoxelActor(
             // High-speed autonomous dash propulsion (covering ~230 units in 240ms)
             val dashSpeed = 0.95f
             val stepDist = dashSpeed * deltaTimeInMilliseconds
-            val targetX = (posX + dashDirX * stepDist).coerceIn(60f, 3740f)
-            val targetY = (posY + dashDirY * stepDist).coerceIn(60f, 3740f)
+            val targetX = (posX + dashDirX * stepDist).coerceIn(60f, 6140f)
+            val targetY = (posY + dashDirY * stepDist).coerceIn(60f, 6140f)
             if (canMoveTo(targetX, targetY, collisionRadius)) {
                 posX = targetX
                 posY = targetY
@@ -519,8 +569,8 @@ class PlayerVoxelActor(
                 val dx = worldDirX * stepDist
                 val dy = worldDirY * stepDist
 
-                val targetX = (posX + dx).coerceIn(60f, 3740f)
-                val targetY = (posY + dy).coerceIn(60f, 3740f)
+                val targetX = (posX + dx).coerceIn(60f, 6140f)
+                val targetY = (posY + dy).coerceIn(60f, 6140f)
 
                 if (canMoveTo(targetX, targetY, collisionRadius)) {
                     posX = targetX

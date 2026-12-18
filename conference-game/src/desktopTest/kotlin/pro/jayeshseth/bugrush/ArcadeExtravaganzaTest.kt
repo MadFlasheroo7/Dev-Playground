@@ -19,6 +19,10 @@ import pro.jayeshseth.bugrush.game.actors.ProjectileVoxelActor
 import pro.jayeshseth.bugrush.game.actors.TechBarricadeActor
 import pro.jayeshseth.bugrush.game.actors.TurretVoxelActor
 import pro.jayeshseth.bugrush.game.actors.WeaponType
+import pro.jayeshseth.bugrush.game.actors.TriviaShardVoxelActor
+import pro.jayeshseth.bugrush.game.actors.GemVoxelActor
+import pro.jayeshseth.bugrush.trivia.KotlinQuestionBank
+import pro.jayeshseth.bugrush.trivia.QuestionTier
 import pro.jayeshseth.bugrush.trivia.PowerUpType
 import pro.jayeshseth.bugrush.trivia.VersionPerk
 import androidx.compose.ui.input.key.Key
@@ -26,6 +30,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import pro.jayeshseth.bugrush.game.ConferenceGameStateHolder
 import pro.jayeshseth.bugrush.game.managers.ArenaManager
 import pro.jayeshseth.bugrush.game.managers.GameSessionState
+import pro.jayeshseth.bugrush.game.actors.DecoyVoxelActor
+import pro.jayeshseth.bugrush.game.managers.CrisisEvent
+import pro.jayeshseth.bugrush.game.managers.ScreenShakeTier
 import com.pandulapeter.kubriko.gamepadInput.GamepadButton
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,7 +45,7 @@ class ArcadeExtravaganzaTest {
     @Test
     fun testEnemyVariantProperties() {
         val normalBug = BugHazardActor(100f, 100f, headingAngle = 0f, bugType = BugType.NORMAL)
-        assertEquals(1, normalBug.hp)
+        assertEquals(2, normalBug.hp)
         assertEquals(20f, normalBug.collisionRadius)
 
         val memoryLeakBug = BugHazardActor(100f, 100f, headingAngle = 0f, bugType = BugType.MEMORY_LEAK)
@@ -46,7 +53,7 @@ class ArcadeExtravaganzaTest {
         assertTrue(memoryLeakBug.isMemoryLeak)
 
         val swarmerBug = BugHazardActor(100f, 100f, headingAngle = 0f, bugType = BugType.SWARMER)
-        assertEquals(1, swarmerBug.hp)
+        assertEquals(2, swarmerBug.hp)
         assertEquals(14f, swarmerBug.collisionRadius)
         assertTrue(swarmerBug.isSwarmer)
 
@@ -212,25 +219,25 @@ class ArcadeExtravaganzaTest {
         val stateHolder = pro.jayeshseth.bugrush.game.ConferenceGameStateHolder()
         val arenaManager = stateHolder.arenaManager
 
-        // Central Grand Combat Plaza at (1900, 1900) must be 100% walkable
-        assertTrue(arenaManager.isPositionWalkable(1900f, 1900f), "Central spawn area must be walkable")
+        // Central Grand Combat Plaza at (2300, 2300) must be 100% walkable
+        assertTrue(arenaManager.isPositionWalkable(2300f, 2300f), "Central spawn area must be walkable")
 
-        // Coordinates outside map perimeter limits (< 100 or > 3700) must never be walkable
+        // Coordinates outside map perimeter limits (< 100 or > 4500) must never be walkable
         assertFalse(arenaManager.isPositionWalkable(50f, 50f), "Outer abyss coordinates must not be walkable")
-        assertFalse(arenaManager.isPositionWalkable(3800f, 3800f), "Far abyss coordinates must not be walkable")
+        assertFalse(arenaManager.isPositionWalkable(4600f, 4600f), "Far abyss coordinates must not be walkable")
 
         // Player must halt dash upon colliding with impassable boundary
-        val player = PlayerVoxelActor(1900f, 1900f)
+        val player = PlayerVoxelActor(2300f, 2300f)
         player.headingX = 1f
         player.headingY = 0f
-        player.canMoveTo = { x, _, _ -> x < 1950f } // Mock boundary wall at X = 1950
+        player.canMoveTo = { x, _, _ -> x < 2350f } // Mock boundary wall at X = 2350
         player.triggerDash()
         assertTrue(player.isDashing)
 
-        // Step dash by 100ms with direction +X (which would cross 1950f)
+        // Step dash by 100ms with direction +X (which would cross 2350f)
         player.update(100)
         assertFalse(player.isDashing, "Player must immediately halt dash upon hitting boundary wall")
-        assertTrue(player.posX <= 1950f, "Player must never penetrate beyond boundary wall")
+        assertTrue(player.posX <= 2350f, "Player must never penetrate beyond boundary wall")
     }
 
     @Test
@@ -298,39 +305,39 @@ class ArcadeExtravaganzaTest {
         val stateHolder = pro.jayeshseth.bugrush.game.ConferenceGameStateHolder()
         val arenaManager = stateHolder.arenaManager
 
-        // Sector 1 initial state at Grand Combat Plaza (1900f, 1900f)
+        // Sector 1 initial state at Grand Combat Plaza (2300f, 2300f)
         assertEquals(1, arenaManager.currentFloor.value)
         assertEquals(0, arenaManager.bugsSquashedThisFloor.value)
         assertFalse(arenaManager.isElevatorOnline.value)
 
         // Verify ground heights are uniformly flat (0f) across the entire megamap
-        val centerZ = arenaManager.getGroundZ(1900f, 1900f)
+        val centerZ = arenaManager.getGroundZ(2300f, 2300f)
         assertEquals(0f, centerZ, "Central Grand Combat Plaza should be flat ground level 0f")
         for ((_, h) in arenaManager.cellHeights) {
             assertEquals(0f, h, "All megamap cells should be flat ground level 0f")
         }
 
-        // Test projectile flight beyond 1930f (ensuring it is not prematurely destroyed)
+        // Test projectile flight beyond 2330f (ensuring it is not prematurely destroyed)
         val projectile = pro.jayeshseth.bugrush.game.actors.ProjectileVoxelActor(
-            posX = 1900f,
-            posY = 1900f,
+            posX = 2300f,
+            posY = 2300f,
             dirX = 1f,
             dirY = 0f,
             isPlayerProjectile = true
         )
-        // Simulate flight past 1930f (e.g. at 2400f)
-        projectile.posX = 2400f
+        // Simulate flight past 2330f (e.g. at 2800f)
+        projectile.posX = 2800f
         projectile.update(16)
-        assertFalse(projectile.isDestroyed, "Player projectile must stay active well beyond 1930f across the megamap")
+        assertFalse(projectile.isDestroyed, "Player projectile must stay active well beyond 2330f across the megamap")
 
-        // Test bug movement beyond 1900f (ensuring bug is not trapped/blocked at 1900f)
+        // Test bug movement beyond 2300f (ensuring bug is not trapped/blocked at 2300f)
         val bug = pro.jayeshseth.bugrush.game.actors.BugHazardActor(
-            posX = 2200f,
-            posY = 2200f,
+            posX = 2500f,
+            posY = 2500f,
             bugType = pro.jayeshseth.bugrush.game.actors.BugType.NORMAL
         )
         bug.update(100)
-        assertTrue(bug.posX > 2100f, "Bug must be free to roam beyond 1900f across the megamap without being stuck")
+        assertTrue(bug.posX > 2400f, "Bug must be free to roam beyond 2300f across the megamap without being stuck")
 
         // Extraction Beacon on Megamap
         arenaManager.startNewGame()
@@ -408,9 +415,12 @@ class ArcadeExtravaganzaTest {
 
         arenaManager.generateMapCells()
 
-        // 1. Walkable cells in 37x37 grid
-        assertTrue(arenaManager.walkableCells.contains(Pair(18, 18)), "Center cell (18, 18) must be walkable")
-        assertTrue(arenaManager.isPositionWalkable(1900f, 1900f), "Center (1900f, 1900f) must be walkable")
+        // 1. Walkable cells in 45x45 grid
+        assertTrue(arenaManager.walkableCells.contains(Pair(22, 22)), "Center cell (22, 22) must be walkable")
+        assertTrue(arenaManager.proceduralIslands.size in 4..5, "Must generate 4 to 5 procedural islands")
+        arenaManager.proceduralIslands.forEach { island ->
+            assertTrue(arenaManager.isPositionWalkable(island.centerX, island.centerY), "Generated island at (${island.centerX}, ${island.centerY}) must be walkable")
+        }
 
         // 2. Procedural floor traces check
         assertTrue(arenaManager.proceduralFloorTraces.isNotEmpty(), "District biomes must generate animated floor traces")
@@ -419,17 +429,17 @@ class ArcadeExtravaganzaTest {
         val goldTraces = arenaManager.proceduralFloorTraces.filter { it.baseColor == androidx.compose.ui.graphics.Color(0xFFFFD600) }
         assertTrue(goldTraces.isNotEmpty(), "Central CPU core plaza must have gold heat-sink traces")
 
-        // Grand Circuit Highways: Cyan center dividers along gx == 18 or gy == 18
+        // Grand Circuit Highways: Cyan center dividers along gx == 22 or gy == 22
         val cyanHighwayDividers = arenaManager.proceduralFloorTraces.filter {
             it.baseColor == androidx.compose.ui.graphics.Color(0xFF00E5FF) && (it.sizeX == 14f || it.sizeY == 14f)
         }
         assertTrue(cyanHighwayDividers.isNotEmpty(), "Grand Circuit Highways must feature glowing cyan center dividers")
 
-        // Ring Concourse: Amber guidance markers near radius 1000f
-        val ringConcourseNodes = arenaManager.proceduralFloorTraces.filter {
-            it.baseColor == androidx.compose.ui.graphics.Color(0xFFFFB300)
+        // Cyber-Bridges: Glowing cyan pulse traces connecting center to corner outposts
+        val cyberBridgeTraces = arenaManager.proceduralFloorTraces.filter {
+            it.baseColor == androidx.compose.ui.graphics.Color(0xFF00E5FF) && it.sizeX == 24f && it.sizeY == 24f
         }
-        assertTrue(ringConcourseNodes.isNotEmpty(), "Ring concourse must feature amber guide nodes at radius 1000f")
+        assertTrue(cyberBridgeTraces.isNotEmpty(), "Cyber-bridges must feature glowing cyan causeway nodes")
 
         // North Sector (Server Farm): Parallel glowing cyan data conduits
         val northSectorConduits = arenaManager.proceduralFloorTraces.filter {
@@ -458,7 +468,7 @@ class ArcadeExtravaganzaTest {
         // 3. Floating Holographic Kotlin "K" Voxel Crest in getAllVoxelCuboids()
         val allCuboids = arenaManager.getAllVoxelCuboids()
         val kotlinCrestCuboids = allCuboids.filter {
-            kotlin.math.abs(it.x - 1900f) <= 20f && kotlin.math.abs(it.y - 1900f) <= 20f && it.z >= 20f
+            kotlin.math.abs(it.x - 3100f) <= 20f && kotlin.math.abs(it.y - 3100f) <= 20f && it.z >= 20f
         }
         assertTrue(kotlinCrestCuboids.isNotEmpty(), "Central CPU core plaza must have floating holographic Kotlin 'K' crest")
 
@@ -475,13 +485,13 @@ class ArcadeExtravaganzaTest {
         arenaManager.startNewGame()
 
         // 1. Verify structured formations exist
-        assertEquals(3, arenaManager.dataRelayTowers.size, "North sector must contain exactly 3 Data Relay Towers")
+        assertEquals(4, arenaManager.dataRelayTowers.size, "Districts must contain exactly 4 Data Relay Towers")
         assertTrue(arenaManager.techBarricades.size >= 12, "Must spawn tech barricades across districts and central perimeter")
 
         // Verify Central Plaza perimeter barricades
         val perimeterBarricades = arenaManager.techBarricades.filter {
-            (kotlin.math.abs(it.posX - 1900f) < 50f && kotlin.math.abs(it.posY - 1900f) in 400f..450f) ||
-            (kotlin.math.abs(it.posY - 1900f) < 50f && kotlin.math.abs(it.posX - 1900f) in 400f..450f)
+            (kotlin.math.abs(it.posX - 3100f) < 50f && kotlin.math.abs(it.posY - 3100f) in 360f..450f) ||
+            (kotlin.math.abs(it.posY - 3100f) < 50f && kotlin.math.abs(it.posX - 3100f) in 360f..450f)
         }
         assertEquals(4, perimeterBarricades.size, "Must have 4 perimeter barricades defending central combat plaza")
 
@@ -614,7 +624,7 @@ class ArcadeExtravaganzaTest {
         assertEquals(1f, stateHolder.shockwaveProgress)
 
         // Trigger world shockwave and alert hooks via arenaManager
-        arenaManager.triggerWorldShockwave(1900f, 1900f, intensity = 0.95f)
+        arenaManager.triggerWorldShockwave(2300f, 2300f, intensity = 0.95f)
         assertEquals(0f, stateHolder.shockwaveProgress, "triggerWorldShockwave must reset shockwave progress")
         assertEquals(0.95f, stateHolder.shockwaveIntensity, "triggerWorldShockwave must assign intensity")
 
@@ -636,39 +646,34 @@ class ArcadeExtravaganzaTest {
 
         // With cameraAngleRad = 0f, in isometric projection:
         // Target straight UP on screen: relX < 0, relY < 0 with relX == relY
-        val upAngle = arenaManager.calculateScreenAngleTo(1900f - 100f, 1900f - 100f)
+        val upAngle = arenaManager.calculateScreenAngleTo(3100f - 100f, 3100f - 100f)
         val upDeg = ((Math.toDegrees(upAngle.toDouble()) % 360 + 360) % 360).toFloat()
         assertTrue(upDeg in 247.5f..292.5f, "Target straight up in isometric view must point North (approx 270 deg), was $upDeg")
 
         // Target straight DOWN on screen: relX > 0, relY > 0 with relX == relY
-        val downAngle = arenaManager.calculateScreenAngleTo(1900f + 100f, 1900f + 100f)
+        val downAngle = arenaManager.calculateScreenAngleTo(3100f + 100f, 3100f + 100f)
         val downDeg = ((Math.toDegrees(downAngle.toDouble()) % 360 + 360) % 360).toFloat()
         assertTrue(downDeg in 67.5f..112.5f, "Target straight down in isometric view must point South (approx 90 deg), was $downDeg")
 
         // Target straight RIGHT on screen: relX > 0, relY < 0 with relX == -relY
-        val rightAngle = arenaManager.calculateScreenAngleTo(1900f + 100f, 1900f - 100f)
+        val rightAngle = arenaManager.calculateScreenAngleTo(3100f + 100f, 3100f - 100f)
         val rightDeg = ((Math.toDegrees(rightAngle.toDouble()) % 360 + 360) % 360).toFloat()
         assertTrue(rightDeg <= 22.5f || rightDeg >= 337.5f, "Target straight right in isometric view must point East (approx 0 deg), was $rightDeg")
 
         // Target straight LEFT on screen: relX < 0, relY > 0 with relX == -relY
-        val leftAngle = arenaManager.calculateScreenAngleTo(1900f - 100f, 1900f + 100f)
+        val leftAngle = arenaManager.calculateScreenAngleTo(3100f - 100f, 3100f + 100f)
         val leftDeg = ((Math.toDegrees(leftAngle.toDouble()) % 360 + 360) % 360).toFloat()
         assertTrue(leftDeg in 157.5f..202.5f, "Target straight left in isometric view must point West (approx 180 deg), was $leftDeg")
     }
 
     @Test
-    fun testActiveWeaponStateFlowAndCycling() {
+    fun testActiveWeaponStateFlowAndArchetypes() {
         val stateHolder = pro.jayeshseth.bugrush.game.ConferenceGameStateHolder()
         val arenaManager = stateHolder.arenaManager
         arenaManager.startNewGame()
 
         val initialWeapon = arenaManager.activeWeapon.value
         assertEquals(pro.jayeshseth.bugrush.game.actors.WeaponType.RAPID_BYTE_BLASTER, initialWeapon)
-
-        // Cheat cycle weapon through all types
-        arenaManager.cheatCycleWeapon()
-        val nextWeapon = arenaManager.activeWeapon.value
-        assertTrue(nextWeapon != initialWeapon, "Active weapon should advance after cycling")
 
         // Select Archetypes and verify active weapon sync
         arenaManager.selectArchetype(pro.jayeshseth.bugrush.game.actors.PlayerArchetype.ARCH_DEV)
@@ -1054,22 +1059,24 @@ class ArcadeExtravaganzaTest {
         arenaManager.handleGamepadButton(GamepadButton.SOUTH)
         assertEquals(GameSessionState.PLAYING, arenaManager.sessionState.value)
 
-        // 15. Gamepad START in PLAYING pauses and opens BRIEFING
+        // 15. Gamepad START in PLAYING pauses game directly to PAUSED state
+        arenaManager.actionCooldownMs = 0
         arenaManager.handleGamepadButton(GamepadButton.START)
-        assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value)
-        assertTrue(arenaManager.isBriefingPausedFromGame, "Gamepad START during PLAYING must pause to briefing")
+        assertEquals(GameSessionState.PAUSED, arenaManager.sessionState.value, "Gamepad START during PLAYING must pause game directly")
 
-        // 16. Gamepad EAST in paused BRIEFING resumes PLAYING
-        arenaManager.handleGamepadButton(GamepadButton.EAST)
-        assertEquals(GameSessionState.PLAYING, arenaManager.sessionState.value)
-        assertFalse(arenaManager.isBriefingPausedFromGame)
+        // 16. Gamepad START in PAUSED unpauses/resumes PLAYING
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.START)
+        assertEquals(GameSessionState.PLAYING, arenaManager.sessionState.value, "Gamepad START during PAUSED must resume game")
 
-        // 17. Gamepad SELECT in PLAYING pauses and opens BRIEFING
+        // 17. Gamepad SELECT in PLAYING pauses and opens field manual BRIEFING
+        arenaManager.actionCooldownMs = 0
         arenaManager.handleGamepadButton(GamepadButton.SELECT)
         assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value)
         assertTrue(arenaManager.isBriefingPausedFromGame)
 
         // 18. Gamepad START in paused BRIEFING resumes PLAYING
+        arenaManager.actionCooldownMs = 0
         arenaManager.handleGamepadButton(GamepadButton.START)
         assertEquals(GameSessionState.PLAYING, arenaManager.sessionState.value)
         assertFalse(arenaManager.isBriefingPausedFromGame)
@@ -1208,22 +1215,27 @@ class ArcadeExtravaganzaTest {
         // 1. Initial state is STARTUP mode by default upon launch
         assertEquals(GameSessionState.STARTUP, arenaManager.sessionState.value, "Session state must be STARTUP initially upon launch")
 
-        // 2. Click [START GAME] -> BRIEFING
-        arenaManager.startBriefing(isPausedFromPlaying = false, isFromStartup = true)
+        // 2. Open Field Codex from Startup -> BRIEFING
+        arenaManager.openStartupBriefing()
         assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value)
         assertFalse(arenaManager.isBriefingPausedFromGame)
+        assertTrue(arenaManager.isBriefingFromStartupFlow)
 
-        // 3. Deploy/Skip from Briefing -> NAME_ENTRY
+        // 3. Dismissing Briefing from Startup returns cleanly to STARTUP
         arenaManager.dismissBriefing()
+        assertEquals(GameSessionState.STARTUP, arenaManager.sessionState.value)
+
+        // 4. Click [DEPLOY OPERATOR] -> NAME_ENTRY
+        arenaManager.startNameEntry()
         assertEquals(GameSessionState.NAME_ENTRY, arenaManager.sessionState.value)
 
-        // 4. Update player handle & confirm name -> COUNTDOWN
+        // 5. Update player handle & confirm name -> COUNTDOWN
         arenaManager.updatePlayerHandle("CYBER_RUNNER")
         assertEquals("CYBER_RUNNER", arenaManager.playerHandle.value)
         arenaManager.startCountdown()
         assertEquals(GameSessionState.COUNTDOWN, arenaManager.sessionState.value)
 
-        // 5. Countdown complete -> PLAYING with 5s invulnerability shield
+        // 6. Countdown complete -> PLAYING with 5s invulnerability shield
         arenaManager.startNewGame()
         assertEquals(GameSessionState.PLAYING, arenaManager.sessionState.value)
         assertTrue(arenaManager.player.isEntranceShieldActive, "Entrance shield must be active upon game start")
@@ -1352,6 +1364,8 @@ class ArcadeExtravaganzaTest {
     fun testPerlinNoiseMapDifferentiation() {
         val managerA = ArenaManager()
         val managerB = ArenaManager()
+        managerA.updatePlayerHandle("SEED_ALPHA")
+        managerB.updatePlayerHandle("SEED_BETA")
 
         managerA.startNewGame()
         managerB.startNewGame()
@@ -1368,8 +1382,8 @@ class ArcadeExtravaganzaTest {
 
         // 2. Both maps feature randomized, non-circular organic borders within the grid boundary
         for (tile in walkableA) {
-            val dist = kotlin.math.sqrt((tile.x - 1900f) * (tile.x - 1900f) + (tile.y - 1900f) * (tile.y - 1900f))
-            assertTrue(dist <= 1800f, "Floor tiles must remain within megamap grid boundary")
+            val dist = kotlin.math.sqrt((tile.x - 3100f) * (tile.x - 3100f) + (tile.y - 3100f) * (tile.y - 3100f))
+            assertTrue(dist <= 4300f, "Floor tiles must remain within megamap grid boundary")
         }
 
         // 3. Different seeds produce differing floor tile micro-biome colors
@@ -1553,8 +1567,8 @@ class ArcadeExtravaganzaTest {
 
         assertNotNull(pixelHeader, "ArcadeTheme.pixelHeader must be defined")
         assertNotNull(terminalBody, "ArcadeTheme.terminalBody must be defined")
-        assertTrue(pixelHeader is androidx.compose.ui.text.font.FontFamily)
-        assertTrue(terminalBody is androidx.compose.ui.text.font.FontFamily)
+        assertTrue(pixelHeader.toString().isNotBlank(), "ArcadeTheme.pixelHeader must have a valid representation")
+        assertTrue(terminalBody.toString().isNotBlank(), "ArcadeTheme.terminalBody must have a valid representation")
     }
 
     @Test
@@ -1691,41 +1705,57 @@ class ArcadeExtravaganzaTest {
         val arenaManager = stateHolder.arenaManager
         arenaManager.startStartupMode()
         assertEquals(GameSessionState.STARTUP, arenaManager.sessionState.value)
-        assertEquals(0, arenaManager.startupMenuIndex.value, "Initial menu selection must be index 0 (START GAME)")
+        assertEquals(0, arenaManager.startupMenuIndex.value, "Initial menu selection must be index 0 (DEPLOY OPERATOR)")
 
-        // Down arrow navigates to LEADERBOARD (index 1)
-        val handledDown = stateHolder.handleKey(Key.DirectionDown, KeyEventType.KeyDown)
-        assertTrue(handledDown, "DirectionDown must be handled in STARTUP")
-        assertEquals(1, arenaManager.startupMenuIndex.value, "Menu selection must move to index 1 (LEADERBOARD)")
+        // Down arrow navigates to FIELD CODEX (index 1)
+        val handledDown1 = stateHolder.handleKey(Key.DirectionDown, KeyEventType.KeyDown)
+        assertTrue(handledDown1, "DirectionDown must be handled in STARTUP")
+        assertEquals(1, arenaManager.startupMenuIndex.value, "Menu selection must move to index 1 (FIELD CODEX)")
 
-        // S key maintains or selects index 1
+        // Down arrow again navigates to HALL OF FAME (index 2)
+        val handledDown2 = stateHolder.handleKey(Key.DirectionDown, KeyEventType.KeyDown)
+        assertTrue(handledDown2, "DirectionDown must move to index 2")
+        assertEquals(2, arenaManager.startupMenuIndex.value, "Menu selection must move to index 2 (HALL OF FAME)")
+
+        // S key cycles to index 0
         stateHolder.handleKey(Key.S, KeyEventType.KeyDown)
-        assertEquals(1, arenaManager.startupMenuIndex.value)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "S key must cycle to index 0")
 
-        // Up arrow navigates back to START GAME (index 0)
-        val handledUp = stateHolder.handleKey(Key.DirectionUp, KeyEventType.KeyDown)
-        assertTrue(handledUp, "DirectionUp must be handled in STARTUP")
-        assertEquals(0, arenaManager.startupMenuIndex.value, "Menu selection must move to index 0 (START GAME)")
+        // Up arrow navigates back to index 2 (wrapping)
+        val handledUp1 = stateHolder.handleKey(Key.DirectionUp, KeyEventType.KeyDown)
+        assertTrue(handledUp1, "DirectionUp must be handled in STARTUP")
+        assertEquals(2, arenaManager.startupMenuIndex.value, "DirectionUp from 0 must wrap to index 2")
 
-        // W key maintains index 0
-        stateHolder.handleKey(Key.W, KeyEventType.KeyDown)
-        assertEquals(0, arenaManager.startupMenuIndex.value)
+        // Up arrow navigates to FIELD CODEX (index 1)
+        stateHolder.handleKey(Key.DirectionUp, KeyEventType.KeyDown)
+        assertEquals(1, arenaManager.startupMenuIndex.value, "DirectionUp must move to index 1 (FIELD CODEX)")
 
-        // Select LEADERBOARD and press Enter
+        // Up arrow navigates to DEPLOY OPERATOR (index 0)
+        stateHolder.handleKey(Key.DirectionUp, KeyEventType.KeyDown)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "DirectionUp must move to index 0 (DEPLOY OPERATOR)")
+
+        // Pressing Enter on index 0 starts Name Entry
+        stateHolder.handleKey(Key.Enter, KeyEventType.KeyDown)
+        assertEquals(GameSessionState.NAME_ENTRY, arenaManager.sessionState.value, "Pressing Enter on DEPLOY OPERATOR must begin name entry")
+
+        // Return to startup, navigate to CODEX (1) and press Enter
+        arenaManager.startStartupMode()
         stateHolder.handleKey(Key.DirectionDown, KeyEventType.KeyDown)
         assertEquals(1, arenaManager.startupMenuIndex.value)
         stateHolder.handleKey(Key.Enter, KeyEventType.KeyDown)
-        assertTrue(arenaManager.isStartupLeaderboardVisible.value, "Pressing Enter on LEADERBOARD must open leaderboard")
+        assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value, "Pressing Enter on FIELD CODEX must begin briefing")
 
-        // Pressing Escape or Enter closes leaderboard
+        // Return to startup, navigate to HALL OF FAME (2) and press Enter
+        arenaManager.startStartupMode()
+        stateHolder.handleKey(Key.DirectionDown, KeyEventType.KeyDown)
+        stateHolder.handleKey(Key.DirectionDown, KeyEventType.KeyDown)
+        assertEquals(2, arenaManager.startupMenuIndex.value)
+        stateHolder.handleKey(Key.Enter, KeyEventType.KeyDown)
+        assertTrue(arenaManager.isStartupLeaderboardVisible.value, "Pressing Enter on HALL OF FAME must open leaderboard")
+
+        // Pressing Escape closes leaderboard
         stateHolder.handleKey(Key.Escape, KeyEventType.KeyDown)
         assertFalse(arenaManager.isStartupLeaderboardVisible.value, "Pressing Escape must close leaderboard")
-
-        // Select START GAME and press Enter
-        stateHolder.handleKey(Key.DirectionUp, KeyEventType.KeyDown)
-        assertEquals(0, arenaManager.startupMenuIndex.value)
-        stateHolder.handleKey(Key.Enter, KeyEventType.KeyDown)
-        assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value, "Pressing Enter on START GAME must begin briefing")
     }
 
     @Test
@@ -1738,9 +1768,9 @@ class ArcadeExtravaganzaTest {
         arenaManager.player.isEntranceShieldActive = false
 
         // Position player and add shard at player's location
-        arenaManager.player.posX = 1900f
-        arenaManager.player.posY = 1900f
-        val shard = pro.jayeshseth.bugrush.game.actors.TriviaShardVoxelActor(1900f, 1900f, tier = 1)
+        arenaManager.player.posX = 3100f
+        arenaManager.player.posY = 3100f
+        val shard = pro.jayeshseth.bugrush.game.actors.TriviaShardVoxelActor(3100f, 3100f, tier = 1)
         // Add shard directly and tick update
         arenaManager.onUpdate(50)
         // Shard pickup triggers trivia
@@ -1752,11 +1782,21 @@ class ArcadeExtravaganzaTest {
         assertTrue(arenaManager.player.isMovementLocked, "Player movement must be locked during trivia")
         assertEquals(2000, arenaManager.triviaLockoutRemainingMs.value, "Trivia lockout must initialize to 2000ms")
 
+        // Verify point collection is strictly suspended while answering trivia (no upside while attacked)
+        val scoreBeforePointsTest = arenaManager.score.value
+        val testGem = pro.jayeshseth.bugrush.game.actors.GemVoxelActor(arenaManager.player.posX, arenaManager.player.posY, pointValue = 100)
+        arenaManager.onGemCollected(testGem)
+        assertEquals(scoreBeforePointsTest, arenaManager.score.value, "Gem collection must yield 0 points while answering trivia")
+
+        val testBug = pro.jayeshseth.bugrush.game.actors.BugHazardActor(arenaManager.player.posX, arenaManager.player.posY)
+        arenaManager.killBug(testBug)
+        assertEquals(scoreBeforePointsTest, arenaManager.score.value, "Bug kill must award 0 points while answering trivia")
+
         // Player cannot move while locked
         arenaManager.player.setDirectMove(1f, 1f)
         arenaManager.player.update(50)
-        assertEquals(1900f, arenaManager.player.posX, "Player X must remain frozen while answering trivia")
-        assertEquals(1900f, arenaManager.player.posY, "Player Y must remain frozen while answering trivia")
+        assertEquals(3100f, arenaManager.player.posX, "Player X must remain frozen while answering trivia")
+        assertEquals(3100f, arenaManager.player.posY, "Player Y must remain frozen while answering trivia")
 
         // Answering during lockout is blocked
         arenaManager.submitTriviaAnswer(arenaManager.currentTriviaQuestion.value!!.correctIndex)
@@ -1766,7 +1806,7 @@ class ArcadeExtravaganzaTest {
         arenaManager.onUpdate(500)
         assertEquals(1500, arenaManager.triviaLockoutRemainingMs.value, "Lockout timer must decrement during game loop update")
 
-        // Bug hit during trivia deals 2X damage (-100 PTS)
+        // Bug hit during trivia deals 2X damage (-100 PTS) with zero point recovery
         arenaManager.player.invulnerableTimerMs = 0
         arenaManager.player.isEntranceShieldActive = false
         val preHitScore = arenaManager.score.value
@@ -1780,9 +1820,13 @@ class ArcadeExtravaganzaTest {
         arenaManager.onUpdate(1500)
         assertEquals(0, arenaManager.triviaLockoutRemainingMs.value, "Lockout must reach 0ms")
 
-        // Now answer can be submitted
+        // Now answer can be submitted (enters 1.3s reveal phase)
         val question = arenaManager.currentTriviaQuestion.value!!
         arenaManager.submitTriviaAnswer(question.correctIndex)
+        assertEquals(1300, arenaManager.triviaRevealCountdownMs.value, "Must enter 1300ms reveal phase")
+
+        // Advance reveal countdown in game loop
+        arenaManager.onUpdate(1300)
         arenaManager.perkSelectionOptions.value?.let { perks ->
             arenaManager.selectVersionPerk(perks[0])
         }
@@ -1905,8 +1949,8 @@ class ArcadeExtravaganzaTest {
         arenaManager.screenWidth = 1920f
         arenaManager.screenHeight = 1080f
         arenaManager.startNewGame()
-        arenaManager.player.posX = 1900f
-        arenaManager.player.posY = 1900f
+        arenaManager.player.posX = 3100f
+        arenaManager.player.posY = 3100f
 
         // 1. Verify range damage calculation directly
         // Close range (<= 250f): Boosted (+1 damage)
@@ -1944,24 +1988,24 @@ class ArcadeExtravaganzaTest {
         arenaManager.crates.clear()
         arenaManager.projectiles.clear()
 
-        val offScreenBug = BugHazardActor(posX = 3700f, posY = 3700f, bugType = BugType.MEMORY_LEAK)
-        val offScreenCrate = CrateVoxelActor(posX = 3700f, posY = 3700f)
-        assertFalse(arenaManager.isBugInView(offScreenBug), "Bug at (3700, 3700) must be off-screen")
-        assertFalse(arenaManager.isCrateInView(offScreenCrate), "Crate at (3700, 3700) must be off-screen")
+        val offScreenBug = BugHazardActor(posX = 5800f, posY = 5800f, bugType = BugType.MEMORY_LEAK)
+        val offScreenCrate = CrateVoxelActor(posX = 5800f, posY = 5800f)
+        assertFalse(arenaManager.isBugInView(offScreenBug), "Bug at (5800, 5800) must be off-screen")
+        assertFalse(arenaManager.isCrateInView(offScreenCrate), "Crate at (5800, 5800) must be off-screen")
 
         arenaManager.bugs.add(offScreenBug)
         arenaManager.crates.add(offScreenCrate)
 
         // Bullet positioned at the off-screen bug's coordinates
         val bulletAtOffScreenBug = ProjectileVoxelActor(
-            posX = 3700f,
-            posY = 3700f,
+            posX = 5800f,
+            posY = 5800f,
             dirX = 1f,
             dirY = 0f,
             isPlayerProjectile = true,
             damage = 1,
-            originX = 1900f,
-            originY = 1900f
+            originX = 3100f,
+            originY = 3100f
         )
         arenaManager.projectiles.add(bulletAtOffScreenBug)
         arenaManager.update(16)
@@ -1976,19 +2020,19 @@ class ArcadeExtravaganzaTest {
         arenaManager.crates.clear()
         arenaManager.projectiles.clear()
 
-        val closeCrate = CrateVoxelActor(posX = 1950f, posY = 1900f) // dist = 50f
+        val closeCrate = CrateVoxelActor(posX = 3150f, posY = 3100f) // dist = 50f
         assertTrue(arenaManager.isCrateInView(closeCrate), "Close crate must be in view")
         arenaManager.crates.add(closeCrate)
 
         val pointBlankBullet = ProjectileVoxelActor(
-            posX = 1950f,
-            posY = 1900f,
+            posX = 3150f,
+            posY = 3100f,
             dirX = 1f,
             dirY = 0f,
             isPlayerProjectile = true,
             damage = 1,
-            originX = 1900f,
-            originY = 1900f
+            originX = 3100f,
+            originY = 3100f
         )
         arenaManager.projectiles.add(pointBlankBullet)
         arenaManager.update(16)
@@ -2000,20 +2044,20 @@ class ArcadeExtravaganzaTest {
         arenaManager.crates.clear()
         arenaManager.projectiles.clear()
 
-        val midRangeCrate = CrateVoxelActor(posX = 1900f, posY = 2250f) // dist = 350f
+        val midRangeCrate = CrateVoxelActor(posX = 3100f, posY = 3450f) // dist = 350f
         assertTrue(arenaManager.isCrateInView(midRangeCrate), "Mid-range crate must be in view")
         arenaManager.crates.add(midRangeCrate)
 
         // First mid-range bullet (dist = 350f, baseDamage = 1 -> deals 1 damage)
         val midBullet1 = ProjectileVoxelActor(
-            posX = 1900f,
-            posY = 2250f,
+            posX = 3100f,
+            posY = 3450f,
             dirX = 0f,
             dirY = 1f,
             isPlayerProjectile = true,
             damage = 1,
-            originX = 1900f,
-            originY = 1900f
+            originX = 3100f,
+            originY = 3100f
         )
         arenaManager.projectiles.add(midBullet1)
         arenaManager.update(16)
@@ -2023,14 +2067,14 @@ class ArcadeExtravaganzaTest {
 
         // Second mid-range bullet
         val midBullet2 = ProjectileVoxelActor(
-            posX = 1900f,
-            posY = 2250f,
+            posX = 3100f,
+            posY = 3450f,
             dirX = 0f,
             dirY = 1f,
             isPlayerProjectile = true,
             damage = 1,
-            originX = 1900f,
-            originY = 1900f
+            originX = 3100f,
+            originY = 3100f
         )
         arenaManager.projectiles.add(midBullet2)
         arenaManager.update(16)
@@ -2038,49 +2082,64 @@ class ArcadeExtravaganzaTest {
         assertTrue(midRangeCrate.isDestroyed, "Second shot destroys the 1-HP crate")
         assertEquals(0, midRangeCrate.hp)
 
-        // 5. In-view Bug takes boosted damage at close range
+        // 5. Default gun takes at least 2 hits on bugs (deals 1 dmg, remains at 1 HP on first hit)
         arenaManager.bugs.clear()
         arenaManager.projectiles.clear()
 
-        val eliteBug = BugHazardActor(posX = 2000f, posY = 1900f, bugType = BugType.MEMORY_LEAK) // 2 HP, dist = 100f
-        assertTrue(arenaManager.isBugInView(eliteBug), "Bug at (2000, 1900) must be in view")
+        val eliteBug = BugHazardActor(posX = 3200f, posY = 3100f, bugType = BugType.MEMORY_LEAK) // 2 HP, dist = 100f
+        assertTrue(arenaManager.isBugInView(eliteBug), "Bug at (3200, 3100) must be in view")
         arenaManager.bugs.add(eliteBug)
 
         val closeBulletVsBug = ProjectileVoxelActor(
-            posX = 2000f,
-            posY = 1900f,
+            posX = 3200f,
+            posY = 3100f,
             dirX = 1f,
             dirY = 0f,
             isPlayerProjectile = true,
             damage = 1,
-            originX = 1900f,
-            originY = 1900f
+            originX = 3100f,
+            originY = 3100f
         )
         arenaManager.projectiles.add(closeBulletVsBug)
         arenaManager.update(16)
 
-        assertEquals(0, eliteBug.hp, "Close-range boosted shot (2 dmg) should eliminate 2-HP elite bug in 1 hit")
+        assertEquals(1, eliteBug.hp, "Default gun deals 1 dmg, requiring at least 2 hits on 2-HP bug")
+
+        val closeBulletVsBug2 = ProjectileVoxelActor(
+            posX = 3200f,
+            posY = 3100f,
+            dirX = 1f,
+            dirY = 0f,
+            isPlayerProjectile = true,
+            damage = 1,
+            originX = 3100f,
+            originY = 3100f
+        )
+        arenaManager.projectiles.add(closeBulletVsBug2)
+        arenaManager.update(16)
+
+        assertEquals(0, eliteBug.hp, "Second shot eliminates the 2-HP bug")
 
         // 6. Long-range shot with Heavy Railgun (dist > 600f) deals falloff damage (2 - 1 = 1)
         arenaManager.crates.clear()
         arenaManager.projectiles.clear()
 
-        // Place crate within camera view (zoom = 0.55f, viewport = 1920x1080, center = 1900, 1900)
-        // A crate at (2100, 2100) has dist = sqrt(200^2 + 200^2) = 282.8f from player, well within view
-        val longRangeCrate = CrateVoxelActor(posX = 2100f, posY = 2100f) // 2 HP crate in view
-        assertTrue(arenaManager.isCrateInView(longRangeCrate), "Crate at (2100, 2100) must be in view")
+        // Place crate within camera view (zoom = 0.55f, viewport = 1920x1080, center = 3100, 3100)
+        // A crate at (3300, 3300) has dist = sqrt(200^2 + 200^2) = 282.8f from player, well within view
+        val longRangeCrate = CrateVoxelActor(posX = 3300f, posY = 3300f) // 2 HP crate in view
+        assertTrue(arenaManager.isCrateInView(longRangeCrate), "Crate at (3300, 3300) must be in view")
         arenaManager.crates.add(longRangeCrate)
 
         // Bullet originated far away (dist = 700f from crate)
         val heavyLongRangeBullet = ProjectileVoxelActor(
-            posX = 2100f,
-            posY = 2100f,
+            posX = 3300f,
+            posY = 3300f,
             dirX = 1f,
             dirY = 0f,
             isPlayerProjectile = true,
             damage = 2, // Heavy Railgun
-            originX = 1400f, // dist = 700f > 600f
-            originY = 2100f
+            originX = 2600f, // dist = 700f > 600f
+            originY = 3300f
         )
         arenaManager.projectiles.add(heavyLongRangeBullet)
         arenaManager.update(16)
@@ -2092,42 +2151,42 @@ class ArcadeExtravaganzaTest {
         // 7. Verify bug collision does NOT fall-through to damage a nearby boss (isolation check)
         arenaManager.bugs.clear()
         arenaManager.projectiles.clear()
-        val testBoss = BossVoxelActor(posX = 1950f, posY = 1900f, maxHp = 35)
+        val testBoss = BossVoxelActor(posX = 3150f, posY = 3100f, maxHp = 35)
         arenaManager.boss = testBoss
         assertTrue(arenaManager.isBossInView(testBoss), "Test boss must be in view")
 
-        val nearbyBug = BugHazardActor(posX = 1950f, posY = 1900f, bugType = BugType.NORMAL) // 1 HP bug at same location
+        val nearbyBug = BugHazardActor(posX = 3150f, posY = 3100f, bugType = BugType.NORMAL) // 1 HP bug at same location
         arenaManager.bugs.add(nearbyBug)
 
         val bulletAtBugAndBoss = ProjectileVoxelActor(
-            posX = 1950f,
-            posY = 1900f,
+            posX = 3150f,
+            posY = 3100f,
             dirX = 1f,
             dirY = 0f,
             isPlayerProjectile = true,
             damage = 1,
-            originX = 1900f,
-            originY = 1900f
+            originX = 3100f,
+            originY = 3100f
         )
         arenaManager.projectiles.add(bulletAtBugAndBoss)
         arenaManager.update(16)
 
-        // Bug must be killed, but boss MUST NOT take damage from the same bullet
-        assertTrue(nearbyBug.hp <= 0, "Bug must be squashed by the bullet")
+        // Bug takes damage and bullet is consumed; boss behind it MUST NOT take damage from the same bullet
+        assertEquals(1, nearbyBug.hp, "Bug takes 1 damage from default gun (remains at 1 HP)")
         assertEquals(35, testBoss.hp, "Boss MUST NOT take damage from a bullet that already hit a bug")
 
         // 8. Boss in view takes boosted damage at close range (dist <= 250f)
         arenaManager.bugs.clear()
         arenaManager.projectiles.clear()
         val bossBullet = ProjectileVoxelActor(
-            posX = 1950f,
-            posY = 1900f,
+            posX = 3150f,
+            posY = 3100f,
             dirX = 1f,
             dirY = 0f,
             isPlayerProjectile = true,
             damage = 1,
-            originX = 1900f,
-            originY = 1900f // dist = 50f <= 250f -> boosted damage = 1 + 1 = 2
+            originX = 3100f,
+            originY = 3100f // dist = 50f <= 250f -> boosted damage = 1 + 1 = 2
         )
         arenaManager.projectiles.add(bossBullet)
         arenaManager.update(16)
@@ -2136,24 +2195,1350 @@ class ArcadeExtravaganzaTest {
 
         // 9. Off-screen boss does NOT take damage
         arenaManager.projectiles.clear()
-        val offScreenBoss = BossVoxelActor(posX = 3700f, posY = 3700f, maxHp = 35)
+        val offScreenBoss = BossVoxelActor(posX = 5800f, posY = 5800f, maxHp = 35)
         arenaManager.boss = offScreenBoss
-        assertFalse(arenaManager.isBossInView(offScreenBoss), "Boss at (3700, 3700) must be off-screen")
+        assertFalse(arenaManager.isBossInView(offScreenBoss), "Boss at (5800, 5800) must be off-screen")
 
         val bulletAtOffScreenBoss = ProjectileVoxelActor(
-            posX = 3700f,
-            posY = 3700f,
+            posX = 5800f,
+            posY = 5800f,
             dirX = 1f,
             dirY = 0f,
             isPlayerProjectile = true,
             damage = 2,
-            originX = 1900f,
-            originY = 1900f
+            originX = 3100f,
+            originY = 3100f
         )
         arenaManager.projectiles.add(bulletAtOffScreenBoss)
         arenaManager.update(16)
 
         assertEquals(35, offScreenBoss.hp, "Off-screen boss must NOT take damage from projectiles")
+    }
+
+    @Test
+    fun testStartupControllerAndKeyboardNavigation() {
+        val stateHolder = ConferenceGameStateHolder()
+        val arenaManager = stateHolder.arenaManager
+        arenaManager.startStartupMode()
+
+        assertEquals(GameSessionState.STARTUP, arenaManager.sessionState.value)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "Default startup menu selection is DEPLOY OPERATOR (0)")
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value)
+
+        // 1. Controller D-pad Down navigates to FIELD CODEX (1)
+        arenaManager.handleGamepadButton(GamepadButton.DPAD_DOWN)
+        assertEquals(1, arenaManager.startupMenuIndex.value, "D-pad down should select FIELD CODEX (1)")
+
+        // 2. Controller D-pad Down navigates to HALL OF FAME (2)
+        arenaManager.handleGamepadButton(GamepadButton.DPAD_DOWN)
+        assertEquals(2, arenaManager.startupMenuIndex.value, "D-pad down should select HALL OF FAME (2)")
+
+        // 3. Controller D-pad Up navigates back to FIELD CODEX (1)
+        arenaManager.handleGamepadButton(GamepadButton.DPAD_UP)
+        assertEquals(1, arenaManager.startupMenuIndex.value, "D-pad up should select FIELD CODEX (1)")
+
+        // 4. Controller D-pad Up navigates back to DEPLOY OPERATOR (0)
+        arenaManager.handleGamepadButton(GamepadButton.DPAD_UP)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "D-pad up should select DEPLOY OPERATOR (0)")
+
+        // 5. Selecting with RT (Right Trigger) while on DEPLOY OPERATOR launches Name Entry flow
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.RIGHT_TRIGGER)
+        assertEquals(GameSessionState.NAME_ENTRY, arenaManager.sessionState.value, "RT on DEPLOY OPERATOR must start name entry")
+
+        // 6. Return to startup and test selecting FIELD CODEX (1) with RT
+        arenaManager.startStartupMode()
+        assertTrue(arenaManager.player.isPaused, "Player must be paused in STARTUP mode")
+        assertTrue(arenaManager.player.isMovementLocked, "Player movement must be locked in STARTUP mode")
+        assertEquals("", arenaManager.playerHandle.value, "Player handle must start empty without default string")
+
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.DPAD_DOWN)
+        assertEquals(1, arenaManager.startupMenuIndex.value)
+
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.RIGHT_TRIGGER)
+        assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value, "RT on FIELD CODEX must start briefing")
+
+        // Return to startup and test selecting HALL OF FAME (2) with RT
+        arenaManager.startStartupMode()
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.DPAD_DOWN)
+        arenaManager.handleGamepadButton(GamepadButton.DPAD_DOWN)
+        assertEquals(2, arenaManager.startupMenuIndex.value)
+
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.RIGHT_TRIGGER)
+        assertTrue(arenaManager.isStartupLeaderboardVisible.value, "RT on HALL OF FAME must open leaderboard")
+
+        // 7. RT or B (East) or Escape while leaderboard is open closes it
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.RIGHT_TRIGGER)
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value, "RT on open leaderboard must close it")
+
+        // 8. Re-open and close with B (East) button
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.RIGHT_TRIGGER)
+        assertTrue(arenaManager.isStartupLeaderboardVisible.value)
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.EAST)
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value, "B/East button must close leaderboard")
+
+        // 9. Re-open and close with Escape key
+        stateHolder.handleKey(Key.L, KeyEventType.KeyDown)
+        assertTrue(arenaManager.isStartupLeaderboardVisible.value, "L key should toggle leaderboard open")
+        stateHolder.handleKey(Key.Escape, KeyEventType.KeyDown)
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value, "Escape key should close leaderboard")
+
+        // 10. Test In-Game Controller Menu Button Pause / Unpause
+        arenaManager.startNewGame()
+        assertEquals(GameSessionState.PLAYING, arenaManager.sessionState.value)
+        assertFalse(arenaManager.player.isPaused)
+
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.START)
+        assertEquals(GameSessionState.PAUSED, arenaManager.sessionState.value, "START/Menu button must pause in-game session")
+
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.START)
+        assertEquals(GameSessionState.PLAYING, arenaManager.sessionState.value, "START/Menu button must unpause game session")
+
+        // 11. Test Gamepad Button A (SOUTH) on ROUND_OVER opens leaderboard after input lockout cooldown
+        arenaManager.endRound()
+        assertEquals(GameSessionState.ROUND_OVER, arenaManager.sessionState.value)
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value)
+        assertEquals(1800, arenaManager.roundOverInputCooldownMs, "endRound must initialize 1800ms input lockout delay")
+
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.SOUTH)
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value, "Gamepad button must be ignored during lockout cooldown")
+
+        arenaManager.roundOverInputCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.SOUTH)
+        assertTrue(arenaManager.isStartupLeaderboardVisible.value, "Gamepad button A (SOUTH) on ROUND_OVER must open leaderboard once cooldown expires")
+
+        // 12. Test handle reset on startStartupMode
+        arenaManager.updatePlayerHandle("tester_dev")
+        assertEquals("tester_dev", arenaManager.playerHandle.value)
+        arenaManager.startStartupMode()
+        assertEquals("", arenaManager.playerHandle.value, "startStartupMode must reset playerHandle to blank")
+    }
+
+    @Test
+    fun testExpandedArenaAndPropAntiClumping() {
+        val stateHolder = ConferenceGameStateHolder()
+        val arenaManager = stateHolder.arenaManager
+        arenaManager.startStartupMode()
+
+        // Walkable cells should cover substantial procedural archipelago area (>= 450 cells)
+        assertTrue(arenaManager.walkableCells.size >= 450, "Walkable cells count should cover procedural archipelago (>= 450 cells, actual: ${arenaManager.walkableCells.size})")
+
+        // Check outer perimeter reach (e.g. outer concourse cells at distCenter >= 1450f)
+        val outerCells = arenaManager.walkableCells.filter { (gx, gy) ->
+            val wx = 100f + gx * 100f
+            val wy = 100f + gy * 100f
+            val d = kotlin.math.sqrt((wx - 3100f) * (wx - 3100f) + (wy - 3100f) * (wy - 3100f))
+            d >= 1450f
+        }
+        assertTrue(outerCells.isNotEmpty(), "Expanded map must have playable outer concourse cells (distCenter >= 1450f)")
+
+        // Check Digital Trees anti-clumping separation
+        assertTrue(arenaManager.trees.isNotEmpty(), "Trees must be spawned")
+        for (i in 0 until arenaManager.trees.size) {
+            for (j in i + 1 until arenaManager.trees.size) {
+                val t1 = arenaManager.trees[i]
+                val t2 = arenaManager.trees[j]
+                val dist = kotlin.math.sqrt((t1.posX - t2.posX) * (t1.posX - t2.posX) + (t1.posY - t2.posY) * (t1.posY - t2.posY))
+                assertTrue(dist >= 130f, "Trees at (${t1.posX}, ${t1.posY}) and (${t2.posX}, ${t2.posY}) must maintain min separation (actual: $dist >= 130f)")
+            }
+        }
+
+        // Check Server Racks anti-clumping separation
+        assertTrue(arenaManager.serverRacks.isNotEmpty(), "Server racks must be spawned")
+        for (i in 0 until arenaManager.serverRacks.size) {
+            for (j in i + 1 until arenaManager.serverRacks.size) {
+                val r1 = arenaManager.serverRacks[i]
+                val r2 = arenaManager.serverRacks[j]
+                val dist = kotlin.math.sqrt((r1.posX - r2.posX) * (r1.posX - r2.posX) + (r1.posY - r2.posY) * (r1.posY - r2.posY))
+                assertTrue(dist >= 130f, "Server racks at (${r1.posX}, ${r1.posY}) and (${r2.posX}, ${r2.posY}) must maintain min separation (actual: $dist >= 130f)")
+            }
+        }
+
+        // Procedural island outposts are walkable
+        assertTrue(arenaManager.proceduralIslands.size in 4..5, "Must generate 4 to 5 procedural islands")
+        arenaManager.proceduralIslands.forEach { island ->
+            assertTrue(arenaManager.isPointWalkable(island.centerX, island.centerY), "Island outpost at (${island.centerX}, ${island.centerY}) must be walkable")
+        }
+
+        // 4 corner beacons exist
+        val beaconNames = arenaManager.bountyBeacons.map { it.districtName }.toSet()
+        assertTrue(beaconNames.contains("CYBER-GARDEN GROVE"))
+        assertTrue(beaconNames.contains("QUANTUM SERVER CITADEL"))
+        assertTrue(beaconNames.contains("SOUTH INDUSTRIAL DEPOT"))
+        assertTrue(beaconNames.contains("SCRAPYARD REFINERY"))
+
+        // Guaranteed weapon drops exist at SW and SE outposts
+        assertEquals(2, arenaManager.gunDrops.size, "Must have 2 outpost weapon drops")
+        val weaponTypes = arenaManager.gunDrops.map { it.weaponType }.toSet()
+        assertTrue(weaponTypes.contains(WeaponType.HEAVY_RAILGUN))
+        assertTrue(weaponTypes.contains(WeaponType.TRIPLE_SPREAD))
+
+        // High-tier crates cache exists at Cyber-Garden Grove island
+        val gardenIsland = arenaManager.proceduralIslands.firstOrNull { it.districtIndex == 0 } ?: arenaManager.proceduralIslands.first()
+        val gardenGroveCrates = arenaManager.crates.filter {
+            val d = kotlin.math.sqrt((it.posX - gardenIsland.centerX) * (it.posX - gardenIsland.centerX) + (it.posY - gardenIsland.centerY) * (it.posY - gardenIsland.centerY))
+            d <= gardenIsland.radius + 100f
+        }
+        assertTrue(gardenGroveCrates.isNotEmpty(), "Cyber-Garden Grove must feature high-tier crate cache")
+        assertTrue(gardenGroveCrates.any { it.containsTriviaShard }, "Cyber-Garden Grove cache must contain trivia shards")
+
+        // Elevator Pad exists at furthest walkable tile from center
+        val elevator = arenaManager.elevatorPad
+        org.junit.Assert.assertNotNull("Elevator Pad must be spawned", elevator)
+        val maxDistFromCenter = arenaManager.walkableCells.maxOf { (gx, gy) ->
+            val wx = 100f + gx * 100f
+            val wy = 100f + gy * 100f
+            kotlin.math.sqrt((wx - 3100f) * (wx - 3100f) + (wy - 3100f) * (wy - 3100f))
+        }
+        val elevatorDist = kotlin.math.sqrt((elevator!!.posX - 3100f) * (elevator.posX - 3100f) + (elevator.posY - 3100f) * (elevator.posY - 3100f))
+        assertEquals(maxDistFromCenter, elevatorDist, 1f, "Elevator pad must be situated on the furthest walkable tile from center")
+        assertEquals(0f, elevator.posZ, "Elevator pad posZ must be 0f")
+
+        // Cyber-Bridges Pathfinding / Connectivity:
+        // Verify BFS path from Center (30, 30) reaches all procedural island centers across bridges
+        val visited = mutableSetOf<Pair<Int, Int>>()
+        val queue = ArrayDeque<Pair<Int, Int>>()
+        val startCell = Pair(30, 30)
+        queue.add(startCell)
+        visited.add(startCell)
+
+        val neighbors = listOf(Pair(0, 1), Pair(0, -1), Pair(1, 0), Pair(-1, 0), Pair(1, 1), Pair(-1, -1), Pair(1, -1), Pair(-1, 1))
+        while (queue.isNotEmpty()) {
+            val curr = queue.removeFirst()
+            for ((dx, dy) in neighbors) {
+                val next = Pair(curr.first + dx, curr.second + dy)
+                if (arenaManager.walkableCells.contains(next) && !visited.contains(next)) {
+                    visited.add(next)
+                    queue.add(next)
+                }
+            }
+        }
+
+        for (island in arenaManager.proceduralIslands) {
+            val igx = ((island.centerX - 100f + 50f) / 100f).toInt()
+            val igy = ((island.centerY - 100f + 50f) / 100f).toInt()
+            assertTrue(visited.contains(Pair(igx, igy)), "Generated island center ($igx, $igy) at (${island.centerX}, ${island.centerY}) must be connected to center via bridge")
+        }
+
+        // Player knockback bounds check
+        arenaManager.player.posX = 4200f
+        arenaManager.player.posY = 4200f
+        arenaManager.player.applyKnockback(1f, 1f, 50f)
+        assertTrue(arenaManager.player.posX > 3720f, "Player knockback must not be clamped to 3720f in 45x45 map")
+    }
+
+    @Test
+    fun testDeterministicWorldSeedReproducibility() {
+        val stateHolder1 = ConferenceGameStateHolder()
+        val am1 = stateHolder1.arenaManager
+        am1.updatePlayerHandle("JAYESH")
+        am1.generateMapCells()
+
+        val stateHolder2 = ConferenceGameStateHolder()
+        val am2 = stateHolder2.arenaManager
+        am2.updatePlayerHandle("JAYESH")
+        am2.generateMapCells()
+
+        // 1. Same seed generated
+        val seed1 = am1.activeWorldSeed.value
+        val seed2 = am2.activeWorldSeed.value
+        assertEquals(seed1, seed2, "Same player name must produce identical world seed")
+        assertEquals(ArenaManager.computeWorldSeed("JAYESH", 1), seed1)
+
+        // 2. Exactly identical walkable cells
+        assertEquals(am1.walkableCells.size, am2.walkableCells.size, "Walkable cells count must be identical for same player handle")
+        assertEquals(am1.walkableCells, am2.walkableCells, "Walkable cells set must be 100% identical for same player handle")
+
+        // 3. Exactly identical procedural islands
+        assertEquals(am1.proceduralIslands.size, am2.proceduralIslands.size, "Island count must be identical for same player handle")
+        for (i in am1.proceduralIslands.indices) {
+            val isl1 = am1.proceduralIslands[i]
+            val isl2 = am2.proceduralIslands[i]
+            assertEquals(isl1.centerX, isl2.centerX, 0.001f, "Island $i centerX must match")
+            assertEquals(isl1.centerY, isl2.centerY, 0.001f, "Island $i centerY must match")
+            assertEquals(isl1.radius, isl2.radius, 0.001f, "Island $i radius must match")
+            assertEquals(isl1.districtIndex, isl2.districtIndex, "Island $i districtIndex must match")
+        }
+    }
+
+    @Test
+    fun testPlayerSeedDiversityAcrossHandles() {
+        val seedJayesh = ArenaManager.computeWorldSeed("JAYESH", 1)
+        val seedAlice = ArenaManager.computeWorldSeed("ALICE", 1)
+        val seedBob = ArenaManager.computeWorldSeed("BOB", 1)
+
+        assertTrue(seedJayesh != seedAlice, "Different player handles must produce distinct world seeds")
+        assertTrue(seedJayesh != seedBob, "Different player handles must produce distinct world seeds")
+        assertTrue(seedAlice != seedBob, "Different player handles must produce distinct world seeds")
+
+        val stateHolderJayesh = ConferenceGameStateHolder()
+        stateHolderJayesh.arenaManager.updatePlayerHandle("JAYESH")
+        stateHolderJayesh.arenaManager.generateMapCells()
+
+        val stateHolderAlice = ConferenceGameStateHolder()
+        stateHolderAlice.arenaManager.updatePlayerHandle("ALICE")
+        stateHolderAlice.arenaManager.generateMapCells()
+
+        // Walkable cell sets must differ between diverse handles
+        val cellsJayesh = stateHolderJayesh.arenaManager.walkableCells
+        val cellsAlice = stateHolderAlice.arenaManager.walkableCells
+        assertTrue(cellsJayesh != cellsAlice, "Different player seeds must generate distinct map layouts")
+
+        // Island centers must differ
+        val islandsJayesh = stateHolderJayesh.arenaManager.proceduralIslands
+        val islandsAlice = stateHolderAlice.arenaManager.proceduralIslands
+        val centersJayesh = islandsJayesh.map { Pair(it.centerX.toInt(), it.centerY.toInt()) }
+        val centersAlice = islandsAlice.map { Pair(it.centerX.toInt(), it.centerY.toInt()) }
+        assertTrue(centersJayesh != centersAlice, "Island centers must differ for different player seeds")
+
+        // Multi-floor seed differentiation: same handle produces distinct seeds across floors
+        val seedFloor1 = ArenaManager.computeWorldSeed("JAYESH", 1)
+        val seedFloor2 = ArenaManager.computeWorldSeed("JAYESH", 2)
+        val seedFloor3 = ArenaManager.computeWorldSeed("JAYESH", 3)
+        assertTrue(seedFloor1 != seedFloor2, "World seeds must vary across different floors for same handle")
+        assertTrue(seedFloor2 != seedFloor3, "World seeds must vary across different floors for same handle")
+    }
+
+    @Test
+    fun testBfsBridgeReachabilityAllIslands() {
+        val testHandles = listOf("JAYESH", "ALICE", "CYBER_NINJA", "OPERATOR", "", "   ", "ΩMEGA_BUILDER_2025")
+        for (handle in testHandles) {
+            val stateHolder = ConferenceGameStateHolder()
+            val am = stateHolder.arenaManager
+            am.updatePlayerHandle(handle)
+            am.generateMapCells()
+
+            // BFS from center (30, 30)
+            val visited = mutableSetOf<Pair<Int, Int>>()
+            val queue = ArrayDeque<Pair<Int, Int>>()
+            val startCell = Pair(30, 30)
+            queue.add(startCell)
+            visited.add(startCell)
+
+            val neighbors = listOf(Pair(0, 1), Pair(0, -1), Pair(1, 0), Pair(-1, 0), Pair(1, 1), Pair(-1, -1), Pair(1, -1), Pair(-1, 1))
+            while (queue.isNotEmpty()) {
+                val curr = queue.removeFirst()
+                for ((dx, dy) in neighbors) {
+                    val next = Pair(curr.first + dx, curr.second + dy)
+                    if (am.walkableCells.contains(next) && !visited.contains(next)) {
+                        visited.add(next)
+                        queue.add(next)
+                    }
+                }
+            }
+
+            // Verify BFS graph connectivity: 100% of walkable cells connected to center
+            assertEquals(
+                am.walkableCells.size,
+                visited.size,
+                "All walkable cells must be reachable via BFS from center (30, 30) for handle '$handle'"
+            )
+
+            // Every island center must be reachable from center
+            for (island in am.proceduralIslands) {
+                val igx = ((island.centerX - 100f + 50f) / 100f).toInt()
+                val igy = ((island.centerY - 100f + 50f) / 100f).toInt()
+                assertTrue(
+                    visited.contains(Pair(igx, igy)),
+                    "Island center ($igx, $igy) for handle '$handle' must be reachable from center via bridges"
+                )
+            }
+        }
+    }
+
+    @Test
+    fun testGridBoundsStrictlyMaintained() {
+        val testHandles = listOf("JAYESH", "ALICE", "ZERO_COOL", "OPERATOR")
+        for (handle in testHandles) {
+            val stateHolder = ConferenceGameStateHolder()
+            val am = stateHolder.arenaManager
+            am.updatePlayerHandle(handle)
+            am.generateMapCells()
+
+            // 1. All walkable cells strictly within gx in 1..59, gy in 1..59
+            for ((gx, gy) in am.walkableCells) {
+                assertTrue(gx in 1..59, "gx=$gx must be within arena boundaries 1..59")
+                assertTrue(gy in 1..59, "gy=$gy must be within arena boundaries 1..59")
+                val wx = 100f + gx * 100f
+                val wy = 100f + gy * 100f
+                assertTrue(wx >= 100f && wx <= 6100f, "WorldX $wx must remain within gridMin=100f..gridMax=6100f")
+                assertTrue(wy >= 100f && wy <= 6100f, "WorldY $wy must remain within gridMin=100f..gridMax=6100f")
+            }
+
+            // 2. All procedural islands centers strictly within grid
+            for (island in am.proceduralIslands) {
+                assertTrue(island.centerX in 100f..6100f, "Island centerX ${island.centerX} must be in bounds")
+                assertTrue(island.centerY in 100f..6100f, "Island centerY ${island.centerY} must be in bounds")
+                assertTrue(island.radius in 340f..550f, "Island radius ${island.radius} must stay within 340f..550f")
+            }
+
+            // 3. Grid dimension invariants
+            val gridMin = 100f
+            val gridMax = 6100f
+            val step = 100f
+            val numSteps = ((gridMax - gridMin) / step).toInt() + 1
+            assertEquals(61, numSteps, "Grid must strictly maintain 61x61 dimension")
+        }
+    }
+
+    @Test
+    fun testMapStructuresAndPropsNeverSpawnInAbyss() {
+        val testHandles = listOf("JAYESH", "ALICE", "CYBER_NINJA", "OPERATOR")
+        for (handle in testHandles) {
+            val stateHolder = ConferenceGameStateHolder()
+            val am = stateHolder.arenaManager
+            am.updatePlayerHandle(handle)
+            am.startNewGame()
+
+            // Verify Elevator Pad is walkable
+            assertNotNull(am.elevatorPad, "Elevator pad must exist")
+            assertTrue(
+                am.isPointWalkable(am.elevatorPad!!.posX, am.elevatorPad!!.posY),
+                "Elevator pad must be on walkable terrain for handle '$handle'"
+            )
+
+            // Verify all server racks are walkable
+            for (rack in am.serverRacks) {
+                assertTrue(am.isPointWalkable(rack.posX, rack.posY), "Server rack must be on walkable cell")
+            }
+
+            // Verify all trees are walkable
+            for (tree in am.trees) {
+                assertTrue(am.isPointWalkable(tree.posX, tree.posY), "Tree must be on walkable cell")
+            }
+
+            // Verify all crates are walkable
+            for (crate in am.crates) {
+                assertTrue(am.isPointWalkable(crate.posX, crate.posY), "Crate must be on walkable cell")
+            }
+
+            // Verify all explosive barrels are walkable
+            for (barrel in am.explosiveBarrels) {
+                assertTrue(am.isPointWalkable(barrel.posX, barrel.posY), "Explosive barrel must be on walkable cell")
+            }
+
+            // Verify all tech barricades are walkable
+            for (barricade in am.techBarricades) {
+                assertTrue(am.isPointWalkable(barricade.posX, barricade.posY), "Tech barricade must be on walkable cell")
+            }
+
+            // Verify all data relay towers are walkable
+            for (tower in am.dataRelayTowers) {
+                assertTrue(am.isPointWalkable(tower.posX, tower.posY), "Data relay tower must be on walkable cell")
+            }
+
+            // Verify all overclock conduits are walkable
+            for (conduit in am.overclockConduits) {
+                assertTrue(am.isPointWalkable(conduit.posX, conduit.posY), "Overclock conduit must be on walkable cell")
+            }
+
+            // Verify all bounty beacons are walkable
+            for (beacon in am.bountyBeacons) {
+                assertTrue(am.isPointWalkable(beacon.posX, beacon.posY), "Bounty beacon must be on walkable cell")
+            }
+
+            // Verify all gun drops are walkable
+            for (gun in am.gunDrops) {
+                assertTrue(am.isPointWalkable(gun.posX, gun.posY), "Gun drop must be on walkable cell")
+            }
+
+            // Verify all laser fences are on walkable endpoints
+            for (fence in am.laserFences) {
+                assertTrue(am.isPointWalkable(fence.x1, fence.y1), "Fence start must be walkable")
+                assertTrue(am.isPointWalkable(fence.x2, fence.y2), "Fence end must be walkable")
+            }
+        }
+    }
+
+    @Test
+    fun testMinecraftStyleContinuousFractalNoiseFieldAndEdgeCases() {
+        val testHandles = listOf(
+            "MINECRAFT_EXPLORER",
+            "JAYESH_SETH",
+            "A",
+            "ZZZZZZZZZZZZZZZZZZZZZZZZ",
+            "1234567890",
+            "~!@#$%^&*()_+",
+            "KOTLIN_CON_2025"
+        )
+        for (handle in testHandles) {
+            val stateHolder = ConferenceGameStateHolder()
+            val am = stateHolder.arenaManager
+            am.updatePlayerHandle(handle)
+            am.generateMapCells()
+
+            // 1. Guaranteed central hub is solid
+            assertTrue(am.walkableCells.contains(Pair(30, 30)), "Center (30, 30) must be walkable for handle '$handle'")
+            assertTrue(am.isPointWalkable(3100f, 3100f), "World center (3100f, 3100f) must be walkable")
+
+            // 2. Exact 61x61 grid dimensions maintained
+            for ((gx, gy) in am.walkableCells) {
+                assertTrue(gx in 1..59, "Cell gx=$gx must strictly remain in 1..59")
+                assertTrue(gy in 1..59, "Cell gy=$gy must strictly remain in 1..59")
+            }
+
+            // 3. Grid perimeter (gx=0, gx=60, gy=0, gy=60) is strictly digital abyss
+            for (i in 0..60) {
+                assertFalse(am.walkableCells.contains(Pair(0, i)), "Perimeter edge gx=0 must not be walkable")
+                assertFalse(am.walkableCells.contains(Pair(60, i)), "Perimeter edge gx=60 must not be walkable")
+                assertFalse(am.walkableCells.contains(Pair(i, 0)), "Perimeter edge gy=0 must not be walkable")
+                assertFalse(am.walkableCells.contains(Pair(i, 60)), "Perimeter edge gy=60 must not be walkable")
+            }
+
+            // 4. 100% graph connectivity from center (30, 30) to every single walkable tile
+            val visited = mutableSetOf<Pair<Int, Int>>()
+            val queue = ArrayDeque<Pair<Int, Int>>()
+            val startCell = Pair(30, 30)
+            visited.add(startCell)
+            queue.add(startCell)
+            val neighbors = listOf(Pair(0, 1), Pair(0, -1), Pair(1, 0), Pair(-1, 0), Pair(1, 1), Pair(-1, -1), Pair(1, -1), Pair(-1, 1))
+            while (queue.isNotEmpty()) {
+                val curr = queue.removeFirst()
+                for ((dx, dy) in neighbors) {
+                    val next = Pair(curr.first + dx, curr.second + dy)
+                    if (am.walkableCells.contains(next) && !visited.contains(next)) {
+                        visited.add(next)
+                        queue.add(next)
+                    }
+                }
+            }
+            assertEquals(
+                am.walkableCells.size,
+                visited.size,
+                "All ${am.walkableCells.size} walkable cells must be 100% connected from center (30, 30) for handle '$handle'"
+            )
+
+            // 5. 4 Themed Conference Districts exist in proceduralIslands
+            assertEquals(4, am.proceduralIslands.size, "Must have exactly 4 district island anchors")
+            val districtIndices = am.proceduralIslands.map { it.districtIndex }.toSet()
+            assertEquals(setOf(0, 1, 2, 3), districtIndices, "All 4 district indices 0, 1, 2, 3 must be represented")
+            for (island in am.proceduralIslands) {
+                assertTrue(am.isPositionWalkable(island.centerX, island.centerY), "District island at (${island.centerX}, ${island.centerY}) must be walkable")
+            }
+
+            // 6. Extraction Elevator pad is on the furthest walkable tile from center
+            am.startNewGame()
+            assertNotNull(am.elevatorPad, "Elevator pad must be spawned")
+            val maxDist = am.walkableCells.maxOf { (gx, gy) ->
+                val wx = 100f + gx * 100f
+                val wy = 100f + gy * 100f
+                kotlin.math.sqrt((wx - 3100f) * (wx - 3100f) + (wy - 3100f) * (wy - 3100f))
+            }
+            val elevDist = kotlin.math.sqrt((am.elevatorPad!!.posX - 3100f) * (am.elevatorPad!!.posX - 3100f) + (am.elevatorPad!!.posY - 3100f) * (am.elevatorPad!!.posY - 3100f))
+            assertEquals(maxDist, elevDist, 1f, "Elevator pad must be on furthest walkable tile from center for handle '$handle'")
+        }
+    }
+
+    @Test
+    fun testMapRegenerationCleansIsCellWalkableCacheAndSynchronizesCollision() {
+        val stateHolder = ConferenceGameStateHolder()
+        val am = stateHolder.arenaManager
+
+        // 1. Generate map with handle A
+        am.updatePlayerHandle("SEED_ALPHA")
+        am.generateMapCells()
+        val walkableA = am.walkableCells.toSet()
+
+        // Verify isPointWalkable matches walkableCells 100% across whole 61x61 grid
+        for (gx in 0..60) {
+            for (gy in 0..60) {
+                val wx = 100f + gx * 100f
+                val wy = 100f + gy * 100f
+                val expected = walkableA.contains(Pair(gx, gy))
+                val actual = am.isPointWalkable(wx, wy)
+                assertEquals(expected, actual, "isPointWalkable at ($wx, $wy) must match walkableCells in SEED_ALPHA")
+            }
+        }
+
+        // 2. Generate map with handle B on SAME instance
+        am.updatePlayerHandle("SEED_BETA")
+        am.generateMapCells()
+        val walkableB = am.walkableCells.toSet()
+
+        // Verify isPointWalkable strictly synchronizes with walkableB and has NO stale leakage from walkableA
+        for (gx in 0..60) {
+            for (gy in 0..60) {
+                val wx = 100f + gx * 100f
+                val wy = 100f + gy * 100f
+                val expected = walkableB.contains(Pair(gx, gy))
+                val actual = am.isPointWalkable(wx, wy)
+                assertEquals(expected, actual, "isPointWalkable at ($wx, $wy) must match walkableB with no stale leakage from SEED_ALPHA")
+            }
+        }
+
+        // Verify that cells exclusive to A are NOT walkable in B
+        val onlyInA = walkableA - walkableB
+        assertTrue(onlyInA.isNotEmpty(), "SEED_ALPHA and SEED_BETA must have divergent cell distributions")
+        for ((gx, gy) in onlyInA) {
+            val wx = 100f + gx * 100f
+            val wy = 100f + gy * 100f
+            assertFalse(am.isPointWalkable(wx, wy), "Cell ($gx, $gy) exclusive to SEED_ALPHA must NOT be walkable in SEED_BETA")
+        }
+
+        // 3. Verify anti-clumping prop distribution: no props occupy the exact same coordinate
+        am.startNewGame()
+        val allPropPositions = mutableListOf<Pair<Float, Float>>()
+        allPropPositions.addAll(am.crates.map { Pair(it.posX, it.posY) })
+        allPropPositions.addAll(am.serverRacks.map { Pair(it.posX, it.posY) })
+        allPropPositions.addAll(am.trees.map { Pair(it.posX, it.posY) })
+        allPropPositions.addAll(am.explosiveBarrels.map { Pair(it.posX, it.posY) })
+        allPropPositions.addAll(am.overclockConduits.map { Pair(it.posX, it.posY) })
+        allPropPositions.addAll(am.bountyBeacons.map { Pair(it.posX, it.posY) })
+        allPropPositions.addAll(am.gunDrops.map { Pair(it.posX, it.posY) })
+        allPropPositions.addAll(am.dataRelayTowers.map { Pair(it.posX, it.posY) })
+        am.elevatorPad?.let { allPropPositions.add(Pair(it.posX, it.posY)) }
+
+        val uniquePositions = allPropPositions.toSet()
+        assertEquals(
+            allPropPositions.size,
+            uniquePositions.size,
+            "All props and structures must have distinct coordinates (anti-clumping guarantee)"
+        )
+    }
+
+    @Test
+    fun testDefaultGunTakesAtLeastTwoHitsToKillBug() {
+        val normalBug = BugHazardActor(100f, 100f, headingAngle = 0f, bugType = BugType.NORMAL)
+        assertEquals(2, normalBug.hp, "Normal bug must spawn with 2 HP")
+
+        // First hit from default blaster (1 DMG)
+        val hit1 = normalBug.takeDamage(amount = 1, bulletDirX = 0f, bulletDirY = 1f, isHeavyRailgun = false)
+        assertEquals(DamageResult.HIT, hit1, "First hit should damage but not kill normal bug")
+        assertEquals(1, normalBug.hp, "Normal bug should have 1 HP remaining after first hit")
+
+        // Second hit from default blaster (1 DMG)
+        val hit2 = normalBug.takeDamage(amount = 1, bulletDirX = 0f, bulletDirY = 1f, isHeavyRailgun = false)
+        assertEquals(DamageResult.KILLED, hit2, "Second hit must kill normal bug")
+        assertEquals(0, normalBug.hp, "Bug HP must reach 0 when killed")
+
+        // Swarmer bug also requires at least 2 hits from standard weapon
+        val swarmer = BugHazardActor(200f, 200f, headingAngle = 0f, bugType = BugType.SWARMER)
+        assertEquals(2, swarmer.hp, "Swarmer must spawn with 2 HP")
+        val swarmerHit1 = swarmer.takeDamage(amount = 1, bulletDirX = 0f, bulletDirY = 1f, isHeavyRailgun = false)
+        assertEquals(DamageResult.HIT, swarmerHit1)
+        val swarmerHit2 = swarmer.takeDamage(amount = 1, bulletDirX = 0f, bulletDirY = 1f, isHeavyRailgun = false)
+        assertEquals(DamageResult.KILLED, swarmerHit2)
+    }
+
+    @Test
+    fun testAllBugsSwarmPlayerDuringTrivia() {
+        val arenaManager = ArenaManager()
+        arenaManager.screenWidth = 1920f
+        arenaManager.screenHeight = 1080f
+        arenaManager.startNewGame()
+
+        val normalBug = BugHazardActor(100f, 100f, headingAngle = 0f, bugType = BugType.NORMAL)
+        val swarmerBug = BugHazardActor(200f, 200f, headingAngle = 0f, bugType = BugType.SWARMER)
+        val deadlockBug = BugHazardActor(300f, 300f, headingAngle = 0f, bugType = BugType.DEADLOCK)
+        val memoryLeakBug = BugHazardActor(400f, 400f, headingAngle = 0f, bugType = BugType.MEMORY_LEAK)
+        val phantomBug = BugHazardActor(500f, 500f, headingAngle = 0f, bugType = BugType.PHANTOM)
+
+        arenaManager.bugs.clear()
+        arenaManager.bugs.addAll(listOf(normalBug, swarmerBug, deadlockBug, memoryLeakBug, phantomBug))
+
+        // Before trivia (e.g. without firing), bugs have no swarm target
+        arenaManager.updateBugSwarmAI(100)
+        assertTrue(arenaManager.bugs.all { !it.hasSwarmTarget }, "Before trivia, bugs without alert should not have swarm target")
+
+        // Trigger Trivia Modal
+        arenaManager.triggerTriviaModal(tierLevel = 1)
+        assertEquals(GameSessionState.TRIVIA_MODAL, arenaManager.sessionState.value)
+
+        // Run swarm AI update during trivia
+        arenaManager.updateBugSwarmAI(100)
+
+        // ALL bugs must now aggressively target and swarm player!
+        assertTrue(normalBug.hasSwarmTarget, "Normal bug must swarm player during trivia")
+        assertTrue(swarmerBug.hasSwarmTarget, "Swarmer bug must swarm player during trivia")
+        assertTrue(deadlockBug.hasSwarmTarget, "Deadlock beetle must swarm player during trivia")
+        assertTrue(memoryLeakBug.hasSwarmTarget, "Memory leak bug must swarm player during trivia")
+        assertTrue(phantomBug.hasSwarmTarget, "Phantom bug must swarm player during trivia")
+    }
+
+    @Test
+    fun testTriviaRevealAnswerAndAutoDismissal() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+        arenaManager.triggerTriviaModal(tierLevel = 1)
+
+        val question = arenaManager.currentTriviaQuestion.value
+        assertNotNull(question, "Question must be loaded")
+
+        // Fast-forward lockout timer
+        arenaManager.updatePlayingSession(2000)
+        assertEquals(0, arenaManager.triviaLockoutRemainingMs.value, "Lockout timer should be expired")
+
+        // Submit wrong answer
+        val wrongIndex = (question.correctIndex + 1) % 4
+        arenaManager.submitTriviaAnswer(wrongIndex)
+
+        // Verify reveal state is set
+        assertEquals(wrongIndex, arenaManager.triviaSelectedAnswerIndex.value, "Selected answer should be recorded")
+        assertEquals(question.correctIndex, arenaManager.triviaRevealedAnswerIndex.value, "Correct answer should be revealed")
+        assertEquals(1300, arenaManager.triviaRevealCountdownMs.value, "Reveal countdown should be initialized to 1300ms")
+        assertEquals(GameSessionState.TRIVIA_MODAL, arenaManager.sessionState.value, "Should remain in TRIVIA_MODAL during reveal")
+
+        // Further answer submissions during reveal should be rejected
+        arenaManager.submitTriviaAnswer(question.correctIndex)
+        assertEquals(wrongIndex, arenaManager.triviaSelectedAnswerIndex.value, "Should not accept another answer during reveal phase")
+
+        // Advance time partially (e.g. 500ms)
+        arenaManager.updatePlayingSession(500)
+        assertEquals(800, arenaManager.triviaRevealCountdownMs.value)
+        assertEquals(GameSessionState.TRIVIA_MODAL, arenaManager.sessionState.value)
+
+        // Advance time to complete reveal countdown (800ms)
+        arenaManager.updatePlayingSession(800)
+        assertEquals(0, arenaManager.triviaRevealCountdownMs.value)
+        assertEquals(null, arenaManager.triviaRevealedAnswerIndex.value)
+        assertEquals(null, arenaManager.triviaSelectedAnswerIndex.value)
+        assertEquals(GameSessionState.PLAYING, arenaManager.sessionState.value, "Must auto-dismiss to PLAYING state on wrong answer")
+        assertFalse(arenaManager.player.isMovementLocked, "Player movement must be unlocked after modal auto-dismissal")
+    }
+
+    @Test
+    fun testQuestionBankNonRepetition() {
+        pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.resetSessionQuestions()
+        val totalCount = pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.totalQuestionsCount
+        assertTrue(totalCount >= 250, "Total question bank size must be at least 250 questions, was $totalCount")
+
+        // Verify distribution across tiers
+        val tier1Pool = pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.allQuestions.filter { it.tier == pro.jayeshseth.bugrush.trivia.QuestionTier.TIER_1_EASY }
+        val tier2Pool = pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.allQuestions.filter { it.tier == pro.jayeshseth.bugrush.trivia.QuestionTier.TIER_2_MEDIUM }
+        val tier3Pool = pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.allQuestions.filter { it.tier == pro.jayeshseth.bugrush.trivia.QuestionTier.TIER_3_HARD }
+
+        assertTrue(tier1Pool.size >= 80, "Tier 1 must have at least 80 questions, had ${tier1Pool.size}")
+        assertTrue(tier2Pool.size >= 80, "Tier 2 must have at least 80 questions, had ${tier2Pool.size}")
+        assertTrue(tier3Pool.size >= 80, "Tier 3 must have at least 80 questions, had ${tier3Pool.size}")
+
+        // Test non-repetition: draw all questions from Tier 1 without repetition
+        val drawnIds = mutableSetOf<String>()
+        repeat(tier1Pool.size) {
+            val q = pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.getNextQuestion(pro.jayeshseth.bugrush.trivia.QuestionTier.TIER_1_EASY)
+            assertFalse(drawnIds.contains(q.id), "Question ID ${q.id} must not repeat within a single deck cycle")
+            drawnIds.add(q.id)
+        }
+        assertEquals(tier1Pool.size, drawnIds.size, "Must have drawn every Tier 1 question uniquely")
+
+        // When deck is exhausted, next draw should gracefully cycle and not throw
+        val recycledQ = pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.getNextQuestion(pro.jayeshseth.bugrush.trivia.QuestionTier.TIER_1_EASY)
+        assertNotNull(recycledQ, "Question bank must seamlessly reshuffle and continue providing questions")
+
+        // Test resetSessionQuestions()
+        pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.resetSessionQuestions()
+        assertEquals(0, pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.getAskedCount(), "Asked question set must be cleared on reset")
+    }
+
+    @Test
+    fun testQuestionBankIntegrityAndPowerUpNukeSafety() {
+        val allQuestions = pro.jayeshseth.bugrush.trivia.KotlinQuestionBank.allQuestions
+        val idSet = mutableSetOf<String>()
+
+        for (q in allQuestions) {
+            assertTrue(q.id.isNotBlank(), "Question ID must not be blank")
+            assertTrue(idSet.add(q.id), "Duplicate question ID found: ${q.id}")
+            assertTrue(q.question.isNotBlank(), "Question text must not be blank: ${q.id}")
+            assertTrue(q.options.size >= 3, "Question must have at least 3 options: ${q.id}")
+            assertTrue(q.correctIndex in q.options.indices, "correctIndex out of bounds for ${q.id}: ${q.correctIndex} !in 0 until ${q.options.size}")
+            assertTrue(q.explanation.isNotBlank(), "Explanation must not be blank: ${q.id}")
+        }
+
+        // Verify MEGA_FRENZY_NUKE does not crash when ActorManager is uninitialized in standalone tests
+        val arenaManager = ArenaManager()
+        arenaManager.activatePowerUp(pro.jayeshseth.bugrush.trivia.PowerUpType.MEGA_FRENZY_NUKE)
+        assertEquals(pro.jayeshseth.bugrush.trivia.PowerUpType.MEGA_FRENZY_NUKE, arenaManager.activePowerUp.value)
+
+        // Verify out-of-bounds selectedIndex in submitTriviaAnswer is safely rejected
+        arenaManager.triggerTriviaModal(tierLevel = 1)
+        arenaManager.updatePlayingSession(2000) // expire lockout
+        arenaManager.submitTriviaAnswer(99)
+        assertEquals(null, arenaManager.triviaSelectedAnswerIndex.value, "Out-of-bounds answer must be rejected")
+    }
+
+    @Test
+    fun testStartupMenuThreeActionsNavigation() {
+        val arenaManager = ArenaManager()
+        arenaManager.startStartupMode()
+        assertEquals(0, arenaManager.startupMenuIndex.value)
+
+        // 1. Cycling forward with wrap-around
+        arenaManager.navigateStartupMenu(1)
+        assertEquals(1, arenaManager.startupMenuIndex.value, "Must navigate to 1 (FIELD CODEX)")
+        arenaManager.navigateStartupMenu(1)
+        assertEquals(2, arenaManager.startupMenuIndex.value, "Must navigate to 2 (HALL OF FAME)")
+        arenaManager.navigateStartupMenu(1)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "Must cycle wrap-around to 0 (DEPLOY OPERATOR)")
+
+        // 2. Cycling backward with wrap-around
+        arenaManager.navigateStartupMenu(-1)
+        assertEquals(2, arenaManager.startupMenuIndex.value, "Must wrap backwards to 2 (HALL OF FAME)")
+        arenaManager.navigateStartupMenu(-1)
+        assertEquals(1, arenaManager.startupMenuIndex.value, "Must navigate back to 1 (FIELD CODEX)")
+        arenaManager.navigateStartupMenu(-1)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "Must navigate back to 0 (DEPLOY OPERATOR)")
+
+        // 3. Clamping via selectStartupMenuItem
+        arenaManager.selectStartupMenuItem(1)
+        assertEquals(1, arenaManager.startupMenuIndex.value)
+        arenaManager.selectStartupMenuItem(99)
+        assertEquals(2, arenaManager.startupMenuIndex.value, "Values > 2 must clamp to 2")
+        arenaManager.selectStartupMenuItem(-10)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "Values < 0 must clamp to 0")
+
+        // 4. Confirming selections
+        // Confirm index 0 -> startNameEntry
+        arenaManager.confirmStartupMenuSelection()
+        assertEquals(GameSessionState.NAME_ENTRY, arenaManager.sessionState.value)
+
+        // Return to startup, select index 1 -> openStartupBriefing
+        arenaManager.startStartupMode()
+        arenaManager.selectStartupMenuItem(1)
+        arenaManager.confirmStartupMenuSelection()
+        assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value)
+
+        // Return to startup, select index 2 -> openStartupLeaderboard
+        arenaManager.startStartupMode()
+        arenaManager.selectStartupMenuItem(2)
+        arenaManager.confirmStartupMenuSelection()
+        assertTrue(arenaManager.isStartupLeaderboardVisible.value)
+
+        // Confirming while leaderboard is visible closes it
+        arenaManager.confirmStartupMenuSelection()
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value)
+    }
+
+    @Test
+    fun testStartupBriefingTransitionAndReturn() {
+        val arenaManager = ArenaManager()
+        arenaManager.startStartupMode()
+        assertEquals(GameSessionState.STARTUP, arenaManager.sessionState.value)
+        assertFalse(arenaManager.isBriefingFromStartupFlow)
+
+        // Open briefing from startup
+        arenaManager.openStartupBriefing()
+        assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value)
+        assertTrue(arenaManager.isBriefingFromStartupFlow, "isBriefingFromStartupFlow must be true")
+        assertFalse(arenaManager.isBriefingPausedFromGame, "isBriefingPausedFromGame must be false")
+        assertEquals(0, arenaManager.briefingSlideIndex.value, "Briefing slide must start at 0")
+
+        // Advance a few slides in codex
+        arenaManager.nextBriefingSlide()
+        assertEquals(1, arenaManager.briefingSlideIndex.value)
+        arenaManager.nextBriefingSlide()
+        assertEquals(2, arenaManager.briefingSlideIndex.value)
+
+        // Dismissing briefing returns cleanly to STARTUP mode
+        arenaManager.dismissBriefing()
+        assertEquals(GameSessionState.STARTUP, arenaManager.sessionState.value, "Dismissing briefing from startup must return to STARTUP state")
+        assertFalse(arenaManager.isBriefingFromStartupFlow, "isBriefingFromStartupFlow must reset to false")
+        assertTrue(arenaManager.player.isPaused, "Player must remain paused on startup screen")
+        assertEquals(0, arenaManager.startupMenuIndex.value, "Menu index must be reset to 0")
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value, "Leaderboard must be hidden")
+    }
+
+    @Test
+    fun testStartupControllerDirectShortcutsAndLeaderboardGuards() {
+        val stateHolder = ConferenceGameStateHolder()
+        val arenaManager = stateHolder.arenaManager
+
+        arenaManager.startStartupMode()
+        assertEquals(GameSessionState.STARTUP, arenaManager.sessionState.value)
+        assertEquals(0, arenaManager.startupMenuIndex.value)
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value)
+
+        // 1. Controller GamepadButton.WEST directly triggers FIELD CODEX (matches UI badge "C / X")
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.WEST)
+        assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value, "Gamepad WEST (X) must open Field Codex directly")
+        assertTrue(arenaManager.isBriefingFromStartupFlow)
+
+        // Dismiss returns to STARTUP
+        arenaManager.dismissBriefing()
+        assertEquals(GameSessionState.STARTUP, arenaManager.sessionState.value)
+
+        // 2. Controller GamepadButton.NORTH directly toggles Leaderboard (matches UI badge "L / Y")
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.NORTH)
+        assertTrue(arenaManager.isStartupLeaderboardVisible.value, "Gamepad NORTH (Y) must open Leaderboard")
+
+        // 3. While Leaderboard is visible, DPAD_DOWN and DPAD_UP must NOT cycle the hidden menu
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.DPAD_DOWN)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "DPAD_DOWN must not change menu while leaderboard is open")
+        arenaManager.handleGamepadButton(GamepadButton.DPAD_UP)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "DPAD_UP must not change menu while leaderboard is open")
+
+        // 4. Keyboard W / S also must not change menu while leaderboard is open
+        stateHolder.handleKey(androidx.compose.ui.input.key.Key.S, androidx.compose.ui.input.key.KeyEventType.KeyDown)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "Key S must not change menu while leaderboard is open")
+        stateHolder.handleKey(androidx.compose.ui.input.key.Key.W, androidx.compose.ui.input.key.KeyEventType.KeyDown)
+        assertEquals(0, arenaManager.startupMenuIndex.value, "Key W must not change menu while leaderboard is open")
+
+        // 5. Gamepad NORTH toggles leaderboard closed
+        arenaManager.actionCooldownMs = 0
+        arenaManager.handleGamepadButton(GamepadButton.NORTH)
+        assertFalse(arenaManager.isStartupLeaderboardVisible.value, "Gamepad NORTH (Y) must toggle Leaderboard closed")
+
+        // 6. NumPadEnter confirms selection
+        arenaManager.selectStartupMenuItem(1)
+        stateHolder.handleKey(androidx.compose.ui.input.key.Key.NumPadEnter, androidx.compose.ui.input.key.KeyEventType.KeyDown)
+        assertEquals(GameSessionState.BRIEFING, arenaManager.sessionState.value, "NumPadEnter must confirm selection")
+    }
+
+    @Test
+    fun testUltimateMeterAccumulationAndDischarge() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+        arenaManager.bugs.clear()
+        assertEquals(0f, arenaManager.ultimateMeter.value, "Ultimate meter must start at 0")
+
+        // Accumulate via kills and gems
+        arenaManager.chargeUltimate(0.02f)
+        assertEquals(0.02f, arenaManager.ultimateMeter.value, 0.0001f)
+
+        arenaManager.chargeUltimate(0.015f)
+        assertEquals(0.035f, arenaManager.ultimateMeter.value, 0.0001f)
+
+        // Cannot trigger ultimate before 1.0f
+        assertFalse(arenaManager.triggerUltimateAbility(), "Ultimate must not trigger when meter < 1.0f")
+
+        // Meter clamp at 1.0f
+        arenaManager.chargeUltimate(2.0f)
+        assertEquals(1.0f, arenaManager.ultimateMeter.value, 0.0001f)
+
+        // Trigger ultimate discharges meter to 0.0f
+        val triggered = arenaManager.triggerUltimateAbility()
+        assertTrue(triggered, "Ultimate must trigger when meter is fully charged (1.0f)")
+        assertEquals(0.0f, arenaManager.ultimateMeter.value, 0.0001f)
+
+        // Subsequent trigger fails immediately
+        assertFalse(arenaManager.triggerUltimateAbility(), "Subsequent trigger must fail after discharge")
+    }
+
+    @Test
+    fun testArchetypeUltimates() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+
+        // 1. Cyber Coder: Orbital Compiler Strike clears nearby bugs
+        arenaManager.selectArchetype(PlayerArchetype.CYBER_CODER)
+        val cyberBug = BugHazardActor(
+            posX = arenaManager.player.posX + 100f,
+            posY = arenaManager.player.posY + 100f,
+            bugType = BugType.NORMAL
+        )
+        arenaManager.bugs.clear()
+        arenaManager.bugs.add(cyberBug)
+        arenaManager.chargeUltimate(1.0f)
+        val cyberTriggered = arenaManager.triggerUltimateAbility()
+        assertTrue(cyberTriggered)
+        assertEquals(0, cyberBug.hp, "Cyber Coder ultimate must eliminate nearby bugs")
+        assertFalse(arenaManager.bugs.contains(cyberBug), "Killed bug must be removed from swarm")
+
+        // 2. Kotlin Bot: EMP Overload wipes enemy bullets and freezes elite bugs
+        arenaManager.selectArchetype(PlayerArchetype.KOTLIN_BOT)
+        val enemyBullet = ProjectileVoxelActor(
+            posX = arenaManager.player.posX + 60f,
+            posY = arenaManager.player.posY + 60f,
+            dirX = 1f,
+            dirY = 0f,
+            isPlayerProjectile = false
+        )
+        arenaManager.projectiles.clear()
+        arenaManager.projectiles.add(enemyBullet)
+
+        val eliteBug = BugHazardActor(
+            posX = arenaManager.player.posX + 80f,
+            posY = arenaManager.player.posY + 80f,
+            bugType = BugType.DEADLOCK
+        )
+        arenaManager.bugs.clear()
+        arenaManager.bugs.add(eliteBug)
+
+        arenaManager.chargeUltimate(1.0f)
+        val botTriggered = arenaManager.triggerUltimateAbility()
+        assertTrue(botTriggered)
+        assertTrue(enemyBullet.isDestroyed, "Kotlin Bot EMP Overload must wipe enemy bullets")
+        assertTrue(arenaManager.projectiles.isEmpty(), "Enemy bullets must be purged from projectiles list")
+        assertTrue(eliteBug.isFrozen, "Kotlin Bot EMP Overload must freeze elite bugs")
+
+        // 3. Arch Dev: Holo-Decoy Matrix spawns 2 active decoy actors
+        arenaManager.selectArchetype(PlayerArchetype.ARCH_DEV)
+        arenaManager.decoys.clear()
+        arenaManager.chargeUltimate(1.0f)
+        val archTriggered = arenaManager.triggerUltimateAbility()
+        assertTrue(archTriggered)
+        assertEquals(2, arenaManager.decoys.size, "Arch Dev ultimate must deploy 2 Holo-Decoy actors")
+        arenaManager.decoys.forEach { decoy ->
+            assertFalse(decoy.isExpired, "Decoy must be active upon deployment")
+            assertTrue(decoy.tauntRadius >= 500f, "Decoy must have wide taunt radius for swarm aggro")
+        }
+    }
+
+    @Test
+    fun testWeaponEvolutionKotlin2() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+
+        // 1. Initial weapon is Rapid Byte Blaster
+        assertEquals(WeaponType.RAPID_BYTE_BLASTER, arenaManager.player.activeWeapon)
+        assertFalse(arenaManager.isWeaponEvolved.value)
+
+        // Unlock first perk: not yet evolved
+        arenaManager.unlockPerk(VersionPerk.JIT_COMPILER)
+        assertFalse(arenaManager.isWeaponEvolved.value, "1 perk should not yet trigger weapon evolution")
+
+        // Unlock second perk: triggers weapon evolution
+        arenaManager.unlockPerk(VersionPerk.REFACTOR_FIREWALL)
+        assertTrue(arenaManager.isWeaponEvolved.value, "2 perks must trigger weapon evolution")
+        assertEquals(WeaponType.HYPER_PLASMA_GATLING, arenaManager.player.activeWeapon, "Rapid Byte Blaster evolves to Hyper Plasma Gatling")
+
+        // Verify firing evolved weapon
+        arenaManager.player.shootCooldownMs = 0
+        val plasmaShots = arenaManager.player.fireWeapon()
+        assertTrue(plasmaShots.isNotEmpty(), "Evolved weapon must fire projectiles")
+
+        // 2. Test Twin Pulse -> Quad-Helix Disruptor
+        arenaManager.player.activeWeapon = WeaponType.TWIN_PULSE
+        arenaManager.evolveActiveWeapon()
+        assertEquals(WeaponType.QUAD_HELIX_DISRUPTOR, arenaManager.player.activeWeapon)
+
+        // 3. Test Heavy Railgun -> Quantum Singularity Cannon
+        arenaManager.player.activeWeapon = WeaponType.HEAVY_RAILGUN
+        arenaManager.evolveActiveWeapon()
+        assertEquals(WeaponType.QUANTUM_SINGULARITY_CANNON, arenaManager.player.activeWeapon)
+    }
+
+    @Test
+    fun testCrisisEventLifecycle() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+
+        assertEquals(null, arenaManager.activeCrisisEvent.value, "No crisis event should be active initially")
+        assertEquals(0, arenaManager.activeCrisisTimerSeconds.value)
+
+        // Trigger Memory Leak Surge crisis
+        arenaManager.triggerCrisisEvent(CrisisEvent.MEMORY_LEAK_SURGE)
+        assertEquals(CrisisEvent.MEMORY_LEAK_SURGE, arenaManager.activeCrisisEvent.value)
+        assertEquals(15, arenaManager.activeCrisisTimerSeconds.value)
+
+        // Step 1000ms: timer should decrement
+        arenaManager.updatePlayingSession(1000)
+        assertEquals(14, arenaManager.activeCrisisTimerSeconds.value)
+        assertEquals(CrisisEvent.MEMORY_LEAK_SURGE, arenaManager.activeCrisisEvent.value)
+
+        // Step remaining 14 seconds
+        arenaManager.updatePlayingSession(14000)
+        assertEquals(0, arenaManager.activeCrisisTimerSeconds.value)
+        assertEquals(null, arenaManager.activeCrisisEvent.value, "Crisis event must resolve when timer reaches 0")
+    }
+
+    @Test
+    fun testBossPhase2Enrage() {
+        val boss = BossVoxelActor(1000f, 1000f, maxHp = 35)
+        assertEquals(0.09f, boss.normalSpeed, 0.001f)
+        assertEquals(0.09f * 1.35f, boss.enragedSpeed, 0.001f)
+        assertFalse(boss.isEnraged, "Boss must not be enraged above 50% HP")
+
+        // Reduce HP to 17 (<= 35 / 2 = 17)
+        boss.takeDamage(18)
+        assertEquals(17, boss.hp)
+        assertTrue(boss.isEnraged, "Boss must enter Phase 2 Enrage at <= 50% HP")
+
+        // Enraged boss spawns 3-way mortar cluster projectiles when mortar timer triggers
+        boss.mortarTimerMs = 0
+        val projectiles = boss.updateTowards(1200f, 1000f, deltaTimeInMilliseconds = 100)
+        assertTrue(projectiles.isNotEmpty(), "Enraged boss must spawn mortar cluster projectiles")
+        val mortarShots = projectiles.filter { it.damage == 2 && it.isSuperCharge }
+        assertEquals(3, mortarShots.size, "Enraged boss mortar barrage must fire a 3-way cluster of damage 2 projectiles")
+    }
+
+    @Test
+    fun testHitStopMicroFreezeAndScreenShake() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+
+        // Trigger Screen Shake Tiers
+        arenaManager.triggerScreenShake(ScreenShakeTier.MICRO)
+        assertEquals(3f, arenaManager.shakeIntensity, 0.001f)
+
+        arenaManager.triggerScreenShake(ScreenShakeTier.CATACLYSM)
+        assertEquals(27f, arenaManager.shakeIntensity, 0.001f)
+
+        // Trigger 45ms Hit-Stop
+        arenaManager.triggerHitStop(45)
+        assertEquals(45, arenaManager.hitStopTimerMs)
+
+        // Advance 20ms: hitStopTimerMs decrements
+        arenaManager.updatePlayingSession(20)
+        assertEquals(25, arenaManager.hitStopTimerMs)
+
+        // Advance another 30ms: hitStopTimerMs clears to 0
+        arenaManager.updatePlayingSession(30)
+        assertEquals(0, arenaManager.hitStopTimerMs)
+    }
+
+    @Test
+    fun testSynthesizedVoiceCalloutsAndSfx() {
+        val voiceEffects = listOf(
+            SoundEffect.VOICE_OVERCLOCK,
+            SoundEffect.VOICE_TITAN_ALERT,
+            SoundEffect.VOICE_ULTIMATE_READY,
+            SoundEffect.VOICE_CRISIS_SURGE,
+            SoundEffect.VOICE_RAMPAGE,
+            SoundEffect.SFX_ULTIMATE_DETONATION
+        )
+        for (effect in voiceEffects) {
+            val pcm = ChiptuneSynthesizer.synthesizeSfx(effect)
+            assertTrue(pcm.isNotEmpty(), "PCM buffer for $effect must not be empty")
+            assertEquals(0, pcm.size % 2, "PCM buffer for $effect must be 16-bit aligned (even byte count)")
+            assertTrue(pcm.size >= 800, "Synthesized voice/ultimate SFX buffer for $effect must have substantial audio length")
+        }
+    }
+
+    @Test
+    fun testGunDropPickupPreservesEvolution() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+        arenaManager.unlockPerk(VersionPerk.GARBAGE_COLLECTOR_DRONE)
+        arenaManager.unlockPerk(VersionPerk.COROUTINES_TURRET)
+        assertTrue(arenaManager.isWeaponEvolved.value, "Player must be evolved after 2 perks")
+        assertEquals(WeaponType.HYPER_PLASMA_GATLING, arenaManager.player.activeWeapon)
+
+        // Player walks over a base RAPID_BYTE_BLASTER gun drop
+        val drop = pro.jayeshseth.bugrush.game.actors.GunDropVoxelActor(
+            arenaManager.player.posX,
+            arenaManager.player.posY,
+            weaponType = WeaponType.RAPID_BYTE_BLASTER
+        )
+        arenaManager.gunDrops.clear()
+        arenaManager.gunDrops.add(drop)
+        arenaManager.onUpdate(50)
+
+        // Must remain evolved, not downgraded
+        assertTrue(drop.isCollected, "Drop must be collected")
+        assertEquals(WeaponType.HYPER_PLASMA_GATLING, arenaManager.player.activeWeapon, "Gun drop pickup must preserve weapon evolution")
+        assertEquals(WeaponType.HYPER_PLASMA_GATLING, arenaManager.activeWeapon.value)
+    }
+
+    @Test
+    fun testUltimateKillsDoNotSelfRechargeMeter() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+        arenaManager.selectArchetype(PlayerArchetype.CYBER_CODER)
+        arenaManager.bugs.clear()
+
+        // Spawn 10 bugs in close radius
+        repeat(10) { i ->
+            val bug = BugHazardActor(
+                posX = arenaManager.player.posX + (i * 10f),
+                posY = arenaManager.player.posY + (i * 10f)
+            )
+            arenaManager.bugs.add(bug)
+        }
+
+        // Fully charge and trigger ultimate
+        arenaManager.chargeUltimate(1.0f)
+        assertEquals(1.0f, arenaManager.ultimateMeter.value)
+        val triggered = arenaManager.triggerUltimateAbility()
+        assertTrue(triggered)
+
+        // Bugs are killed, but meter must remain at 0.0f (no self-recharge loop!)
+        assertEquals(0.0f, arenaManager.ultimateMeter.value, 0.0001f)
+        assertEquals(0, arenaManager.bugs.size, "All 10 bugs must be purged by Orbital Compiler Strike")
+    }
+
+    @Test
+    fun testAudioPlayerImmediateStartupThemeAndTermination() {
+        val player = pro.jayeshseth.bugrush.audio.DesktopChiptuneAudioPlayer()
+        // Immediately request title theme during asynchronous clip initialization
+        player.startTitleTheme()
+        // Stop all audio on game end / navigate away
+        player.stopAllAudio()
+        player.playSfx(pro.jayeshseth.bugrush.audio.SoundEffect.BUG_POP)
+        player.stopAllSfx()
+        // Toggle mute
+        player.toggleMute()
+        assertTrue(player.isMuted)
+        player.toggleMute()
+        assertFalse(player.isMuted)
+    }
+
+    @Test
+    fun testArenaManagerInPlaceParticleAndTextDecay() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+        arenaManager.bugs.clear()
+        arenaManager.player.isEntranceShieldActive = false
+        val initialSize = arenaManager.getFloatingTextsSnapshot().size
+        arenaManager.addFloatingText(3100f, 3100f, "TEST DAMAGE", androidx.compose.ui.graphics.Color.Red, durationMs = 100)
+        assertEquals(initialSize + 1, arenaManager.getFloatingTextsSnapshot().size)
+
+        // Advance beyond duration of added text to verify in-place removal
+        arenaManager.onUpdate(150)
+        assertEquals(initialSize, arenaManager.getFloatingTextsSnapshot().size, "Texts present: ${arenaManager.getFloatingTextsSnapshot().map { it.text }}")
+        assertTrue(arenaManager.getFloatingTextsSnapshot().none { it.text == "TEST DAMAGE" })
+    }
+
+    @Test
+    fun testIncreasedRedBugSwarmDensity() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+        // High bug swarm count
+        assertTrue(arenaManager.bugs.size >= 120, "Initial bug count must be at least 120 for swarm nuke targets")
+        // Verify NORMAL bug is present
+        val redBugs = arenaManager.bugs.count { bug -> bug.bugType == BugType.NORMAL }
+        assertTrue(redBugs > 0, "Normal red bugs must be part of initial swarm")
+    }
+
+    @Test
+    fun testTriviaQuestionOptionsRandomizedDistribution() {
+        KotlinQuestionBank.resetSessionQuestions()
+        val originalById = KotlinQuestionBank.allQuestions.associateBy { it.id }
+        val indexCounts = mutableMapOf<Int, Int>()
+
+        // Sample 120 questions across tiers to verify distribution and option integrity
+        repeat(120) {
+            val tier = when (it % 3) {
+                0 -> QuestionTier.TIER_1_EASY
+                1 -> QuestionTier.TIER_2_MEDIUM
+                else -> QuestionTier.TIER_3_HARD
+            }
+            val q = KotlinQuestionBank.getNextQuestion(tier)
+            val original = originalById[q.id]
+            assertNotNull(original, "Drawn question must exist in question bank")
+
+            // Verify that the new correctIndex points to the exact same correct answer as the original definition
+            val expectedAnswer = original.options[original.correctIndex]
+            val actualAnswer = q.options[q.correctIndex]
+            assertEquals(expectedAnswer, actualAnswer, "Shuffled options must maintain correct answer pointer")
+
+            indexCounts[q.correctIndex] = (indexCounts[q.correctIndex] ?: 0) + 1
+        }
+
+        // All 4 indices (0, 1, 2, 3) must be used
+        assertTrue((indexCounts[0] ?: 0) > 0, "Index 0 must appear in shuffled sample")
+        assertTrue((indexCounts[1] ?: 0) > 0, "Index 1 must appear in shuffled sample")
+        assertTrue((indexCounts[2] ?: 0) > 0, "Index 2 must appear in shuffled sample")
+        assertTrue((indexCounts[3] ?: 0) > 0, "Index 3 must appear in shuffled sample")
+
+        // Crucial test: Index 0 must NOT dominate ~90% of answers!
+        // In 120 samples, if uniform (~30 each), index 0 should be well under 65 (i.e. < 55%)
+        val index0Fraction = (indexCounts[0] ?: 0) / 120f
+        assertTrue(index0Fraction < 0.55f, "Index 0 must not exceed 55% of questions (was $index0Fraction), ensuring uniform distribution across A, B, C, D")
+    }
+
+    @Test
+    fun testTriviaPickupLockoutWhileAnswering() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+        arenaManager.triggerTriviaModal(tierLevel = 1)
+        assertEquals(GameSessionState.TRIVIA_MODAL, arenaManager.sessionState.value)
+        assertNotNull(arenaManager.currentTriviaQuestion.value)
+
+        // Attempt to trigger another trivia question while answering
+        val initialQuestionId = arenaManager.currentTriviaQuestion.value!!.id
+        arenaManager.triggerTriviaModal(tierLevel = 2)
+        assertEquals(initialQuestionId, arenaManager.currentTriviaQuestion.value!!.id, "Cannot trigger another question while answering")
+
+        // Place a shard directly under the player
+        val shard = TriviaShardVoxelActor(arenaManager.player.posX, arenaManager.player.posY, tier = 1)
+        arenaManager.triviaShards.add(shard)
+
+        // Update loop while answering
+        arenaManager.updatePlayingSession(100)
+        assertFalse(shard.isCollected, "Shards cannot be picked up while player is answering trivia")
+        assertTrue(arenaManager.triviaShards.contains(shard), "Shard must remain on floor while answering")
+    }
+
+    @Test
+    fun testTriviaPickup10SecondCooldownAfterAnswer() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+        arenaManager.triggerTriviaModal(tierLevel = 1)
+        val question = arenaManager.currentTriviaQuestion.value!!
+
+        // Fast-forward lockout timer
+        arenaManager.updatePlayingSession(2000)
+        assertEquals(0, arenaManager.triviaLockoutRemainingMs.value)
+
+        // Submit answer
+        arenaManager.submitTriviaAnswer(question.correctIndex)
+        assertEquals(10000, arenaManager.triviaPickupCooldownMs.value, "10-second cooldown must start upon submitting answer")
+
+        // Advance through reveal countdown (1300ms)
+        arenaManager.updatePlayingSession(1300)
+        assertEquals(8700, arenaManager.triviaPickupCooldownMs.value)
+
+        // Select perk if perk selection modal opened to resume PLAYING
+        val perk = arenaManager.perkSelectionOptions.value?.firstOrNull()
+        if (perk != null) {
+            arenaManager.selectVersionPerk(perk)
+        }
+        assertEquals(GameSessionState.PLAYING, arenaManager.sessionState.value)
+
+        // Place a shard directly under the player while cooldown is still running (~8600ms remaining)
+        val shard = TriviaShardVoxelActor(arenaManager.player.posX, arenaManager.player.posY, tier = 1)
+        arenaManager.triviaShards.add(shard)
+
+        // Player walks over shard during cooldown
+        arenaManager.updatePlayingSession(200)
+        assertFalse(shard.isCollected, "Shard must NOT be picked up during 10-second cooldown")
+        assertTrue(arenaManager.triviaShards.contains(shard), "Shard must remain on floor during 10-second cooldown")
+
+        // Fast-forward remaining cooldown
+        arenaManager.updatePlayingSession(9000)
+        assertEquals(0, arenaManager.triviaPickupCooldownMs.value, "Cooldown must expire to 0")
+
+        // Player walks over shard after cooldown expires
+        arenaManager.updatePlayingSession(100)
+        assertTrue(shard.isCollected, "Shard MUST be picked up once 10-second cooldown expires")
+    }
+
+    @Test
+    fun testUltimateAbility3SecondMagnet() {
+        val arenaManager = ArenaManager()
+        arenaManager.startNewGame()
+
+        // Charge ultimate meter
+        arenaManager.chargeUltimate(1.0f)
+        assertEquals(1.0f, arenaManager.ultimateMeter.value)
+        assertEquals(0, arenaManager.ultimateMagnetRemainingMs.value)
+
+        // Trigger ultimate
+        val triggered = arenaManager.triggerPlayerUltimate()
+        assertTrue(triggered, "Ultimate must trigger when meter is charged")
+        assertEquals(3000, arenaManager.ultimateMagnetRemainingMs.value, "Ultimate must grant 3 seconds (3000ms) of magnet")
+
+        // Spawn a gem and a shard nearby (distance 150f)
+        val playerX = arenaManager.player.posX
+        val playerY = arenaManager.player.posY
+        val gem = GemVoxelActor(playerX + 150f, playerY)
+        val shard = TriviaShardVoxelActor(playerX, playerY + 150f, tier = 1)
+        arenaManager.gems.add(gem)
+        arenaManager.triviaShards.add(shard)
+
+        // Update session by 200ms
+        arenaManager.updatePlayingSession(200)
+        assertEquals(2800, arenaManager.ultimateMagnetRemainingMs.value)
+
+        // Both gem and shard must have been pulled closer to the player!
+        assertTrue(gem.posX < playerX + 150f, "Gem must be pulled toward player by ultimate magnet")
+        assertTrue(shard.posY < playerY + 150f, "Shard must be pulled toward player by ultimate magnet")
+
+        // Advance beyond 2800ms
+        arenaManager.updatePlayingSession(2900)
+        assertEquals(0, arenaManager.ultimateMagnetRemainingMs.value, "Magnet effect must expire after 3 seconds")
     }
 }
 

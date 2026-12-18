@@ -13,7 +13,13 @@ enum class SoundEffect {
     BOSS_SPAWN_SIREN,
     KERNEL_PANIC,
     UPGRADE_UNLOCKED,
-    DEFLECT
+    DEFLECT,
+    VOICE_OVERCLOCK,
+    VOICE_TITAN_ALERT,
+    VOICE_ULTIMATE_READY,
+    VOICE_CRISIS_SURGE,
+    VOICE_RAMPAGE,
+    SFX_ULTIMATE_DETONATION
 }
 
 interface SoundPlayer {
@@ -26,6 +32,8 @@ interface SoundPlayer {
     fun stopTitleTheme()
     fun toggleMute()
     val isMuted: Boolean
+    fun stopAllSfx() {}
+    fun stopAllAudio() {}
 }
 
 object NoOpSoundPlayer : SoundPlayer {
@@ -38,5 +46,7 @@ object NoOpSoundPlayer : SoundPlayer {
     override fun stopTitleTheme() {}
     override fun toggleMute() {}
     override val isMuted: Boolean = false
+    override fun stopAllSfx() {}
+    override fun stopAllAudio() {}
 }
 

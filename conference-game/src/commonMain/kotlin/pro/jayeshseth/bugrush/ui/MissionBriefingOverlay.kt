@@ -86,22 +86,24 @@ import kotlin.math.sin
 @Composable
 fun KeycapBadge(
     text: String,
-    accentColor: Color = Color(0xFF00E5FF)
+    accentColor: Color = Color(0xFF00E5FF),
+    textColor: Color = accentColor,
+    backgroundColor: Color = Color(0xFF0A0E14)
 ) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF0A0E14))
+            .background(backgroundColor)
             .border(1.5.dp, accentColor.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            color = accentColor,
+            color = textColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = ArcadeTheme.pixelHeader
+            fontFamily = FontFamily.Monospace
         )
     }
 }
@@ -305,14 +307,7 @@ fun Slide1_OperatorAndWeaponsContent(
                         KeycapBadge("RMB"); KeycapBadge("C"); KeycapBadge("E")
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Cycle Weapon Arsenal:", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    KeycapBadge("CTRL", Color(0xFF00E5FF))
-                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -326,7 +321,50 @@ fun Slide1_OperatorAndWeaponsContent(
             }
         }
 
-        CalloutCard(title = "🔫 WEAPON ARSENAL (CYCLE WITH [CTRL])", accentColor = Color(0xFF38BDF8)) {
+        CalloutCard(title = "🎮 CONTROLLER / GAMEPAD KEYMAPS", accentColor = Color(0xFFFF9100)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Thrust / Move:", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    KeycapBadge("LEFT STICK / D-PAD")
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Twin-Stick Aim & Fire:", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KeycapBadge("RIGHT STICK"); KeycapBadge("RT / RB / X")
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Kinetic Dash (Invulnerable):", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KeycapBadge("A"); KeycapBadge("B"); KeycapBadge("LB")
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Pause / Unpause & Manual:", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KeycapBadge("MENU / START (PAUSE)"); KeycapBadge("SELECT")
+                    }
+                }
+            }
+        }
+
+        CalloutCard(title = "🔫 WEAPON ARSENAL", accentColor = Color(0xFF38BDF8)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "• Rapid Byte Blaster: High-precision twin-plasma bolts, rapid cyclic rate (210ms).",
@@ -656,9 +694,9 @@ fun Slide5_BugsBossAndScoringContent(
 
         CalloutCard(title = "👾 BUG SWARM FACTIONS", accentColor = Color(0xFFFF5252)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("• Red Bug (1 HP): Rapid direct swarm rushers.", color = Color(0xFFF8FAFC), fontSize = 13.5.sp)
+                Text("• Red Bug (2 HP): Rapid direct swarm rushers.", color = Color(0xFFF8FAFC), fontSize = 13.5.sp)
                 Text("• Memory Leak (2 HP): Toxic green bugs that leave damaging slime trails.", color = Color(0xFFF8FAFC), fontSize = 13.5.sp)
-                Text("• Swarmer: Agile mini-bugs that hunt in aggressive fast packs.", color = Color(0xFFF8FAFC), fontSize = 13.5.sp)
+                Text("• Swarmer (2 HP): Agile mini-bugs that hunt in aggressive fast packs.", color = Color(0xFFF8FAFC), fontSize = 13.5.sp)
                 Text("• Phantom: Phased stealth bugs that cloak and flicker unexpectedly.", color = Color(0xFFF8FAFC), fontSize = 13.5.sp)
                 Text(
                     text = "• Deadlock Beetle (3 HP): Heavy cyan armor plates DEFLECT frontal fire! Flank their rear weak point or pierce with Heavy Railgun!",
@@ -1394,7 +1432,7 @@ fun MissionBriefingOverlay(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        KeycapBadge("A / ◄", if (prevEnabled) Color(0xFF90A4AE) else Color(0xFF455A64))
+                        KeycapBadge("LB / Q / ◀", if (prevEnabled) Color(0xFF90A4AE) else Color(0xFF455A64))
                     }
                 }
 
@@ -1467,7 +1505,7 @@ fun MissionBriefingOverlay(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                KeycapBadge("D / ►", slideAccentColor)
+                                KeycapBadge("RB / E / ▶", slideAccentColor)
                             }
                         }
                     } else {
@@ -1492,7 +1530,12 @@ fun MissionBriefingOverlay(
                                     fontWeight = FontWeight.Black
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                KeycapBadge("ENTER", Color(0xFF0A0E14))
+                                KeycapBadge(
+                                    text = "ENTER / A",
+                                    accentColor = Color(0xFF00E5FF),
+                                    textColor = Color.White,
+                                    backgroundColor = Color(0xFF0A0E14)
+                                )
                             }
                         }
                     }
@@ -1514,7 +1557,12 @@ fun MissionBriefingOverlay(
                                 fontWeight = FontWeight.Black
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            KeycapBadge("SPACE", Color(0xFF0A0E14))
+                            KeycapBadge(
+                                text = "START / SPACE",
+                                accentColor = Color(0xFF00C853),
+                                textColor = Color(0xFF00E676),
+                                backgroundColor = Color(0xFF0A0E14)
+                            )
                         }
                     }
                 }

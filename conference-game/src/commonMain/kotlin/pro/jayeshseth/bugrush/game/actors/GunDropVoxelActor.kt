@@ -66,6 +66,9 @@ class GunDropVoxelActor(
             WeaponType.HEAVY_RAILGUN -> Color(0xFFFF1744) // Crimson Red
             WeaponType.PLASMA_FLAK_CANNON -> Color(0xFF00E676) // Acid Green
             WeaponType.NOVA_360_BLASTER -> Color(0xFFD500F9) // Holographic Magenta / Purple
+            WeaponType.HYPER_PLASMA_GATLING -> Color(0xFF00E5FF)
+            WeaponType.QUAD_HELIX_DISRUPTOR -> Color(0xFF00E5FF)
+            WeaponType.QUANTUM_SINGULARITY_CANNON -> Color(0xFFFF1744)
         }
 
         val baseColor = when (weaponType) {
@@ -75,6 +78,9 @@ class GunDropVoxelActor(
             WeaponType.HEAVY_RAILGUN -> Color(0xFFB71C1C)
             WeaponType.PLASMA_FLAK_CANNON -> Color(0xFF00C853)
             WeaponType.NOVA_360_BLASTER -> Color(0xFFAA00FF)
+            WeaponType.HYPER_PLASMA_GATLING -> Color(0xFF00B0FF)
+            WeaponType.QUAD_HELIX_DISRUPTOR -> Color(0xFF0091EA)
+            WeaponType.QUANTUM_SINGULARITY_CANNON -> Color(0xFFD50000)
         }
 
         val cuboids = mutableListOf<VoxelCuboid>()

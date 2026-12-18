@@ -22,6 +22,35 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Headset
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -29,6 +58,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -36,7 +66,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,6 +75,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,6 +86,8 @@ import pro.jayeshseth.devcontrols.data.ButtonMapperPrefs
 import pro.jayeshseth.devcontrols.data.TriggerCondition
 import pro.jayeshseth.devcontrols.data.TriggerConfig
 import pro.jayeshseth.devcontrols.kiosk.KioskAccessibilityService
+import pro.jayeshseth.devcontrols.ui.components.DevControlsTopBar
+import pro.jayeshseth.devcontrols.ui.components.TactileCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,11 +169,9 @@ fun ButtonMapperScreen(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("System Button Mapper") },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
-                }
+            DevControlsTopBar(
+                title = "System Button Mapper",
+                onBack = onBack
             )
         },
         modifier = Modifier.fillMaxSize()
@@ -242,7 +272,7 @@ fun ButtonMapperScreen(onBack: () -> Unit) {
 
             // 1. Power Button Card
             ExpandableCategoryCard(
-                icon = "⏻",
+                icon = Icons.Rounded.PowerSettingsNew,
                 title = "Power Button",
                 subtitle = "Hybrid detection (rapid clicks & screen transitions)",
                 expanded = powerExpanded,
@@ -277,14 +307,14 @@ fun ButtonMapperScreen(onBack: () -> Unit) {
 
             // 2. Volume Buttons & Chord Card
             ExpandableCategoryCard(
-                icon = "🔊",
+                icon = Icons.AutoMirrored.Rounded.VolumeUp,
                 title = "Volume Buttons & Chords",
                 subtitle = "Hardware rocker double-taps, long-presses, and chords",
                 expanded = volumeExpanded,
                 onToggleExpand = { volumeExpanded = !volumeExpanded }
             ) {
                 TriggerItemRow(
-                    gestureName = "Volume Up ➕ (Long-Press)",
+                    gestureName = "Volume Up (Long-Press)",
                     gestureHint = "Hold Volume Up for 500ms",
                     config = volUpLong,
                     onUpdateConfig = { scope.launch { prefs.updateTrigger(ButtonMapperPrefs.Keys.VOL_UP_LONG, it) } },
@@ -297,7 +327,7 @@ fun ButtonMapperScreen(onBack: () -> Unit) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                 TriggerItemRow(
-                    gestureName = "Volume Up ➕ (Double-Press)",
+                    gestureName = "Volume Up (Double-Press)",
                     gestureHint = "Double-tap Volume Up key",
                     config = volUpDouble,
                     onUpdateConfig = { scope.launch { prefs.updateTrigger(ButtonMapperPrefs.Keys.VOL_UP_DOUBLE, it) } },
@@ -310,7 +340,7 @@ fun ButtonMapperScreen(onBack: () -> Unit) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                 TriggerItemRow(
-                    gestureName = "Volume Down ➖ (Long-Press)",
+                    gestureName = "Volume Down (Long-Press)",
                     gestureHint = "Hold Volume Down for 500ms",
                     config = volDownLong,
                     onUpdateConfig = { scope.launch { prefs.updateTrigger(ButtonMapperPrefs.Keys.VOL_DOWN_LONG, it) } },
@@ -323,7 +353,7 @@ fun ButtonMapperScreen(onBack: () -> Unit) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                 TriggerItemRow(
-                    gestureName = "Volume Down ➖ (Double-Press)",
+                    gestureName = "Volume Down (Double-Press)",
                     gestureHint = "Double-tap Volume Down key",
                     config = volDownDouble,
                     onUpdateConfig = { scope.launch { prefs.updateTrigger(ButtonMapperPrefs.Keys.VOL_DOWN_DOUBLE, it) } },
@@ -351,7 +381,7 @@ fun ButtonMapperScreen(onBack: () -> Unit) {
 
             // 3. Headset / Media Buttons Card
             ExpandableCategoryCard(
-                icon = "🎧",
+                icon = Icons.Rounded.Headset,
                 title = "Headset & Media Buttons",
                 subtitle = "Wired & Bluetooth media buttons (Hook / Play-Pause)",
                 expanded = headsetExpanded,
@@ -399,7 +429,7 @@ fun ButtonMapperScreen(onBack: () -> Unit) {
 
             // 4. Special Hardware Keys Card
             ExpandableCategoryCard(
-                icon = "⭐",
+                icon = Icons.Rounded.Star,
                 title = "Special Hardware Keys",
                 subtitle = "Dedicated Assistant & Camera shutter buttons",
                 expanded = specialExpanded,
@@ -435,60 +465,90 @@ fun ButtonMapperScreen(onBack: () -> Unit) {
     }
 }
 
+private fun ButtonAction.vectorIcon(): ImageVector = when (this) {
+    ButtonAction.DEFAULT -> Icons.Rounded.RadioButtonUnchecked
+    ButtonAction.SCREENSHOT -> Icons.Rounded.PhotoCamera
+    ButtonAction.NOTIFICATIONS -> Icons.Rounded.Notifications
+    ButtonAction.QUICK_SETTINGS -> Icons.Rounded.Bolt
+    ButtonAction.LOCK_SCREEN -> Icons.Rounded.Lock
+    ButtonAction.RECENTS -> Icons.Rounded.ViewCarousel
+    ButtonAction.HOME -> Icons.Rounded.Home
+    ButtonAction.BACK -> Icons.AutoMirrored.Rounded.ArrowBack
+    ButtonAction.POWER_DIALOG -> Icons.Rounded.PowerSettingsNew
+    ButtonAction.SPLIT_SCREEN -> Icons.Rounded.Splitscreen
+    ButtonAction.CYCLE_RINGER -> Icons.Rounded.NotificationsOff
+    ButtonAction.TOGGLE_DND -> Icons.Rounded.DoNotDisturbOn
+    ButtonAction.TOGGLE_AUTO_ROTATE -> Icons.Rounded.ScreenRotation
+    ButtonAction.TOGGLE_FLASHLIGHT -> Icons.Rounded.FlashlightOn
+    ButtonAction.TOGGLE_MUTE -> Icons.AutoMirrored.Rounded.VolumeOff
+    ButtonAction.PLAY_PAUSE -> Icons.Rounded.PlayArrow
+    ButtonAction.SKIP_NEXT -> Icons.Rounded.SkipNext
+    ButtonAction.SKIP_PREV -> Icons.Rounded.SkipPrevious
+    ButtonAction.LAUNCH_CAMERA -> Icons.Rounded.CameraAlt
+    ButtonAction.OPEN_ASSISTANT -> Icons.Rounded.Mic
+    ButtonAction.LAUNCH_APP -> Icons.Rounded.RocketLaunch
+    ButtonAction.OPEN_DEV_OPTIONS -> Icons.Rounded.Build
+}
+
 @Composable
 private fun ExpandableCategoryCard(
-    icon: String,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    Card(
+    TactileCard(
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onToggleExpand() },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggleExpand() },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(icon, fontSize = 22.sp, modifier = Modifier.padding(end = 12.dp))
-                    Column {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Text(
-                    text = if (expanded) "▲" else "▼",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(end = 12.dp)
+                        .size(24.dp)
                 )
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                Column(modifier = Modifier.padding(top = 16.dp)) {
-                    content()
+                Column {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(modifier = Modifier.padding(top = 16.dp)) {
+                content()
             }
         }
     }
@@ -568,9 +628,9 @@ private fun ActionSelector(
     var expanded by remember { mutableStateOf(false) }
 
     val displayLabel = if (config.action == ButtonAction.LAUNCH_APP && !config.extraLabel.isNullOrBlank()) {
-        "${config.action.icon} Launch: ${config.extraLabel}"
+        "Launch: ${config.extraLabel}"
     } else {
-        "${config.action.icon} ${config.action.label}"
+        config.action.label
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -584,13 +644,28 @@ private fun ActionSelector(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = displayLabel,
-                        fontSize = 14.sp,
-                        maxLines = 1,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = config.action.vectorIcon(),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .size(18.dp)
+                        )
+                        Text(
+                            text = displayLabel,
+                            fontSize = 14.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.padding(start = 8.dp).size(18.dp)
                     )
-                    Text("▼", fontSize = 10.sp, modifier = Modifier.padding(start = 8.dp))
                 }
             }
 
@@ -601,12 +676,14 @@ private fun ActionSelector(
             ) {
                 ButtonAction.entries.forEach { action ->
                     DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(action.icon, modifier = Modifier.padding(end = 8.dp))
-                                Text(action.label)
-                            }
+                        leadingIcon = {
+                            Icon(
+                                imageVector = action.vectorIcon(),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
                         },
+                        text = { Text(action.label) },
                         onClick = {
                             onSelectAction(action)
                             expanded = false

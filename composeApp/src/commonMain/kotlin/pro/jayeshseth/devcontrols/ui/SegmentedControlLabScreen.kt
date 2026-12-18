@@ -48,6 +48,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.scale
 import pro.jayeshseth.bottomnav.BottomNavIndicatorScope
+import pro.jayeshseth.devcontrols.util.fmt
 import pro.jayeshseth.bottomnav.BottomNavPill
 import pro.jayeshseth.bottomnav.BottomNavigationBar
 import pro.jayeshseth.bottomnav.NavigationBarLayout
@@ -564,9 +565,9 @@ fun SegmentedControlLabScreen(onBack: () -> Unit) {
                         PlaygroundSlider(
                             label     = "Damping Ratio (Bounciness)",
                             valueLabel = when {
-                                dampingRatio < 0.4f -> "Highly Jiggly (%.2f)".format(dampingRatio)
-                                dampingRatio < 0.7f -> "Medium Bouncy (%.2f)".format(dampingRatio)
-                                else                -> "Subtle (%.2f)".format(dampingRatio)
+                                dampingRatio < 0.4f -> "Highly Jiggly (${fmt(dampingRatio, 2)})"
+                                dampingRatio < 0.7f -> "Medium Bouncy (${fmt(dampingRatio, 2)})"
+                                else                -> "Subtle (${fmt(dampingRatio, 2)})"
                             },
                             value      = dampingRatio,
                             onValueChange = { dampingRatio = it },
@@ -583,14 +584,14 @@ fun SegmentedControlLabScreen(onBack: () -> Unit) {
 
                     PlaygroundSlider(
                         label      = "Pill Bulge Scale",
-                        valueLabel = "%.2fx".format(maxScaleMultiplier),
+                        valueLabel = "${fmt(maxScaleMultiplier, 2)}x",
                         value      = maxScaleMultiplier,
                         onValueChange = { maxScaleMultiplier = it },
                         range      = 1.0f..1.4f,
                     )
                     PlaygroundSlider(
                         label      = "Wobble Amplitude (Sliding Jiggle)",
-                        valueLabel = "%.1f%%".format(wobbleAmplitude * 1000 / 10f),
+                        valueLabel = "${fmt(wobbleAmplitude * 100f, 1)}%",
                         value      = wobbleAmplitude,
                         onValueChange = { wobbleAmplitude = it },
                         range      = 0.0f..0.08f,

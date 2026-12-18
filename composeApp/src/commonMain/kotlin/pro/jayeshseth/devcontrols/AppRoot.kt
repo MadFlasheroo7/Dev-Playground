@@ -29,6 +29,8 @@ fun AppRoot(initialRoute: Route = Route.MAIN) {
 
         if (route == Route.MAIN) {
             PlatformHome(homeScroll, expandedCats) { route = it }
+        } else if (route == Route.EDGE_ACTIONS) {
+            pro.jayeshseth.devcontrols.ui.edgeai.EdgeActionsScreen { route = Route.MAIN }
         } else if (!CommonScreen(route, onBack = { route = Route.MAIN }, onNavigate = { route = it })) {
             PlatformScreenHost(route) { route = Route.MAIN }
         }

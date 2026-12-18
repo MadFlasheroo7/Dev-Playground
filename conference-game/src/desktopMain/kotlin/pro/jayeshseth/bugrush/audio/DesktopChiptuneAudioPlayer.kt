@@ -2,6 +2,7 @@ package pro.jayeshseth.bugrush.audio
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.Clip
@@ -13,7 +14,8 @@ import javax.sound.sampled.FloatControl
  * Plays mathematically synthesized in-memory waveforms with zero external file dependencies.
  * Tolerates headless / audio-less environments gracefully without crashing.
  *
- * Guarantees strict single-clip music playback with zero audio overlap or thread leaks.
+ * Employs a pre-allocated bounded Clip pool with rewinding to guarantee zero runtime thread leaks,
+ * zero clip re-creation, and zero audio deadlocks.
  */
 class DesktopChiptuneAudioPlayer : SoundPlayer {
 
@@ -21,13 +23,12 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
 
     private val format = AudioFormat(44100f, 16, 1, true, false)
 
-    // SFX pool for quick fire-and-forget sound effects
-    private val sfxExecutor = Executors.newCachedThreadPool { runnable ->
+    // SFX pool with fixed thread count to prevent thread explosion under high bug counts
+    private val sfxExecutor = Executors.newFixedThreadPool(2) { runnable ->
         Thread(runnable, "chiptune-sfx-worker").apply { isDaemon = true }
     }
 
     // Dedicated SINGLE-THREAD executor for background music to strictly serialize transitions
-    // and guarantee that no two music clips can ever play simultaneously
     private val musicExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "chiptune-music-worker").apply { isDaemon = true }
     }
@@ -36,10 +37,25 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
     private var bgmBuffer: ByteArray? = null
     private var titleBuffer: ByteArray? = null
 
-    // Single active music clip and its type - guarantees only ONE background stream exists
-    private var activeMusicClip: Clip? = null
+    // Pre-allocated bounded clip pools per SoundEffect (2 clips each, ~38 total)
+    private val sfxClipPool = ConcurrentHashMap<SoundEffect, Array<Clip>>()
+    private val sfxClipIndices = ConcurrentHashMap<SoundEffect, AtomicInteger>()
+
+    // Dedicated permanent clips for title and background music
+    @Volatile
+    private var titleClip: Clip? = null
+    @Volatile
+    private var bgmClip: Clip? = null
+
+    // Generation counters to immediately invalidate sleeping/queued tasks on state change
+    private val musicGeneration = AtomicInteger(0)
+    private val sfxGeneration = AtomicInteger(0)
+
+    @Volatile
     private var currentMusicType: MusicType? = null
+    @Volatile
     private var targetMusicType: MusicType? = null
+    @Volatile
     private var isMusicPaused: Boolean = false
 
     @Volatile
@@ -47,16 +63,52 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
     override val isMuted: Boolean get() = _isMuted
 
     init {
-        // Pre-synthesize buffers in background
+        // Pre-synthesize buffers and pre-allocate Clip pools in background
         sfxExecutor.submit {
             try {
-                for (sfx in SoundEffect.values()) {
-                    sfxBuffers[sfx] = ChiptuneSynthesizer.synthesizeSfx(sfx)
+                val info = DataLine.Info(Clip::class.java, format)
+                val lineSupported = AudioSystem.isLineSupported(info)
+
+                // 1. Synthesize and open Title Theme & BGM FIRST so startup music is never delayed or dropped
+                val tBuf = ChiptuneSynthesizer.synthesizeTitleTheme().also { titleBuffer = it }
+                val bBuf = ChiptuneSynthesizer.synthesizeBgm().also { bgmBuffer = it }
+
+                if (lineSupported) {
+                    try {
+                        val tClip = AudioSystem.getLine(info) as Clip
+                        tClip.open(format, tBuf, 0, tBuf.size)
+                        titleClip = tClip
+
+                        val bClip = AudioSystem.getLine(info) as Clip
+                        bClip.open(format, bBuf, 0, bBuf.size)
+                        bgmClip = bClip
+                    } catch (_: Throwable) {}
                 }
-                bgmBuffer = ChiptuneSynthesizer.synthesizeBgm()
-                titleBuffer = ChiptuneSynthesizer.synthesizeTitleTheme()
+
+                // If startup theme or BGM was requested while clips were loading, start playback now
+                val requested = targetMusicType
+                if (requested != null && !_isMuted && !isMusicPaused) {
+                    playMusic(requested)
+                }
+
+                // 2. Synthesize and pre-allocate SFX clips
+                for (sfx in SoundEffect.values()) {
+                    val buf = ChiptuneSynthesizer.synthesizeSfx(sfx)
+                    sfxBuffers[sfx] = buf
+                    if (lineSupported) {
+                        try {
+                            val clips = Array(2) {
+                                val c = AudioSystem.getLine(info) as Clip
+                                c.open(format, buf, 0, buf.size)
+                                c
+                            }
+                            sfxClipPool[sfx] = clips
+                            sfxClipIndices[sfx] = AtomicInteger(0)
+                        } catch (_: Throwable) {}
+                    }
+                }
             } catch (_: Throwable) {
-                // Ignore synthesis issues
+                // Ignore synthesis / audio device issues in headless environments
             }
         }
     }
@@ -64,33 +116,61 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
     override fun playSfx(sfx: SoundEffect) {
         if (_isMuted) return
 
-        val buffer = sfxBuffers[sfx] ?: try {
-            ChiptuneSynthesizer.synthesizeSfx(sfx).also { sfxBuffers[sfx] = it }
-        } catch (_: Throwable) {
-            return
-        }
+        val pool = sfxClipPool[sfx]
+        if (pool != null && pool.isNotEmpty()) {
+            val counter = sfxClipIndices[sfx] ?: return
+            val idx = (counter.getAndIncrement() and 0x7FFFFFFF) % pool.size
+            val clip = pool[idx]
+            val gen = sfxGeneration.get()
 
-        sfxExecutor.submit {
-            try {
-                val info = DataLine.Info(Clip::class.java, format)
-                if (AudioSystem.isLineSupported(info)) {
-                    val clip = AudioSystem.getLine(info) as Clip
-                    clip.open(format, buffer, 0, buffer.size)
-                    clip.addLineListener { event ->
-                        if (event.type == javax.sound.sampled.LineEvent.Type.STOP) {
-                            sfxExecutor.submit {
-                                try {
-                                    clip.close()
-                                } catch (_: Throwable) {}
-                            }
-                        }
+            sfxExecutor.submit {
+                try {
+                    if (gen != sfxGeneration.get() || _isMuted) return@submit
+                    if (clip.isOpen) {
+                        clip.stop()
+                        clip.framePosition = 0
+                        clip.start()
                     }
-                    clip.start()
-                }
-            } catch (_: Throwable) {
-                // Graceful fallback for audio-less headless environments
+                } catch (_: Throwable) {}
             }
         }
+    }
+
+    override fun stopAllSfx() {
+        sfxGeneration.incrementAndGet()
+        for ((_, clips) in sfxClipPool) {
+            for (clip in clips) {
+                try {
+                    if (clip.isOpen) {
+                        clip.stop()
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    override fun stopAllAudio() {
+        musicGeneration.incrementAndGet()
+        targetMusicType = null
+        isMusicPaused = false
+        stopAllSfx()
+        musicExecutor.submit {
+            stopAllMusicInternal()
+        }
+    }
+
+    private fun stopAllMusicInternal() {
+        try {
+            titleClip?.let {
+                if (it.isOpen) it.stop()
+            }
+        } catch (_: Throwable) {}
+        try {
+            bgmClip?.let {
+                if (it.isOpen) it.stop()
+            }
+        } catch (_: Throwable) {}
+        currentMusicType = null
     }
 
     private fun setClipVolume(clip: Clip?, linearVolume: Float) {
@@ -114,82 +194,62 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
         } catch (_: Throwable) {}
     }
 
-    private fun fadeOutAndClose(clip: Clip?, durationMs: Long = 300L) {
-        if (clip == null || !clip.isOpen) return
-        try {
-            if (clip.isRunning) {
-                val steps = 8
-                val stepDelay = (durationMs / steps).coerceAtLeast(10L)
-                for (i in (steps - 1) downTo 0) {
-                    setClipVolume(clip, i.toFloat() / steps)
-                    try { Thread.sleep(stepDelay) } catch (_: Throwable) { break }
-                }
-                try { clip.stop() } catch (_: Throwable) {}
-            }
-            try { clip.close() } catch (_: Throwable) {}
-        } catch (_: Throwable) {}
-    }
-
-    private fun fadeIn(clip: Clip?, durationMs: Long = 600L) {
+    private fun fadeIn(clip: Clip?, durationMs: Long = 400L, expectedGen: Int) {
         if (clip == null || !clip.isOpen) return
         setClipVolume(clip, 0.05f)
-        val steps = 10
+        val steps = 8
         val stepDelay = (durationMs / steps).coerceAtLeast(10L)
         for (i in 1..steps) {
+            if (expectedGen != musicGeneration.get() || _isMuted || isMusicPaused) {
+                if (targetMusicType != currentMusicType) {
+                    try { clip.stop() } catch (_: Throwable) {}
+                }
+                break
+            }
             setClipVolume(clip, i.toFloat() / steps)
-            try { Thread.sleep(stepDelay) } catch (_: Throwable) { break }
+            try { Thread.sleep(stepDelay) } catch (_: Throwable) {
+                if (targetMusicType != currentMusicType) {
+                    try { clip.stop() } catch (_: Throwable) {}
+                }
+                break
+            }
         }
     }
 
     private fun playMusic(type: MusicType) {
+        val gen = musicGeneration.incrementAndGet()
         targetMusicType = type
         isMusicPaused = false
         if (_isMuted) {
-            musicExecutor.submit {
-                fadeOutAndClose(activeMusicClip, 200L)
-                activeMusicClip = null
-                currentMusicType = null
-            }
+            musicExecutor.submit { stopAllMusicInternal() }
             return
         }
 
         musicExecutor.submit {
             try {
-                // If the requested music is already active and running, ignore duplicate requests
-                if (currentMusicType == type && activeMusicClip?.isRunning == true) {
-                    return@submit
+                if (gen != musicGeneration.get()) return@submit
+
+                val targetClip = when (type) {
+                    MusicType.TITLE -> {
+                        bgmClip?.let { if (it.isOpen && it.isRunning) it.stop() }
+                        titleClip
+                    }
+                    MusicType.BGM -> {
+                        titleClip?.let { if (it.isOpen && it.isRunning) it.stop() }
+                        bgmClip
+                    }
                 }
 
-                // Strictly fade out and close any previously running music clip before starting the new one
-                val oldClip = activeMusicClip
-                if (oldClip != null) {
-                    fadeOutAndClose(oldClip, 300L)
-                    activeMusicClip = null
-                    currentMusicType = null
-                }
-
-                if (targetMusicType != type || _isMuted || isMusicPaused) return@submit
-
-                val buffer = when (type) {
-                    MusicType.TITLE -> titleBuffer ?: ChiptuneSynthesizer.synthesizeTitleTheme().also { titleBuffer = it }
-                    MusicType.BGM -> bgmBuffer ?: ChiptuneSynthesizer.synthesizeBgm().also { bgmBuffer = it }
-                }
-
-                if (targetMusicType != type || _isMuted || isMusicPaused) return@submit
-
-                val info = DataLine.Info(Clip::class.java, format)
-                if (AudioSystem.isLineSupported(info)) {
-                    val newClip = AudioSystem.getLine(info) as Clip
-                    newClip.open(format, buffer, 0, buffer.size)
-                    if (targetMusicType != type || _isMuted || isMusicPaused) {
-                        try { newClip.close() } catch (_: Throwable) {}
+                if (targetClip != null && targetClip.isOpen) {
+                    if (currentMusicType == type && targetClip.isRunning) {
                         return@submit
                     }
-                    setClipVolume(newClip, 0.05f)
-                    newClip.loop(Clip.LOOP_CONTINUOUSLY)
-                    activeMusicClip = newClip
+                    targetClip.stop()
+                    targetClip.framePosition = 0
+                    setClipVolume(targetClip, 0.05f)
+                    targetClip.loop(Clip.LOOP_CONTINUOUSLY)
                     currentMusicType = type
-                    fadeIn(newClip, 600L)
+                    fadeIn(targetClip, 400L, gen)
                 }
             } catch (_: Throwable) {
                 // Graceful fallback
@@ -202,16 +262,14 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
     }
 
     override fun stopTitleTheme() {
-        if (targetMusicType == MusicType.TITLE) {
-            targetMusicType = null
-            isMusicPaused = false
-            musicExecutor.submit {
-                if (currentMusicType == MusicType.TITLE) {
-                    fadeOutAndClose(activeMusicClip, 350L)
-                    activeMusicClip = null
-                    currentMusicType = null
-                }
-            }
+        musicGeneration.incrementAndGet()
+        targetMusicType = null
+        isMusicPaused = false
+        musicExecutor.submit {
+            try {
+                titleClip?.let { if (it.isOpen) it.stop() }
+            } catch (_: Throwable) {}
+            if (currentMusicType == MusicType.TITLE) currentMusicType = null
         }
     }
 
@@ -220,16 +278,14 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
     }
 
     override fun stopBgm() {
-        if (targetMusicType == MusicType.BGM) {
-            targetMusicType = null
-            isMusicPaused = false
-            musicExecutor.submit {
-                if (currentMusicType == MusicType.BGM) {
-                    fadeOutAndClose(activeMusicClip, 350L)
-                    activeMusicClip = null
-                    currentMusicType = null
-                }
-            }
+        musicGeneration.incrementAndGet()
+        targetMusicType = null
+        isMusicPaused = false
+        musicExecutor.submit {
+            try {
+                bgmClip?.let { if (it.isOpen) it.stop() }
+            } catch (_: Throwable) {}
+            if (currentMusicType == MusicType.BGM) currentMusicType = null
         }
     }
 
@@ -237,15 +293,8 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
         if (targetMusicType == MusicType.BGM) {
             isMusicPaused = true
             musicExecutor.submit {
-                val clip = activeMusicClip
-                if (clip != null && clip.isOpen && clip.isRunning) {
-                    // Smoothly fade down volume over 250ms, then pause
-                    val steps = 8
-                    val stepDelay = 30L
-                    for (i in (steps - 1) downTo 0) {
-                        setClipVolume(clip, i.toFloat() / steps)
-                        try { Thread.sleep(stepDelay) } catch (_: Throwable) { break }
-                    }
+                val clip = bgmClip
+                if (clip != null && clip.isOpen) {
                     try { clip.stop() } catch (_: Throwable) {}
                 }
             }
@@ -255,12 +304,14 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
     override fun resumeBgm() {
         if (targetMusicType == MusicType.BGM && isMusicPaused && !_isMuted) {
             isMusicPaused = false
+            val gen = musicGeneration.incrementAndGet()
             musicExecutor.submit {
-                val clip = activeMusicClip
+                if (gen != musicGeneration.get()) return@submit
+                val clip = bgmClip
                 if (clip != null && clip.isOpen && !clip.isRunning) {
                     setClipVolume(clip, 0.05f)
                     clip.loop(Clip.LOOP_CONTINUOUSLY)
-                    fadeIn(clip, 400L)
+                    fadeIn(clip, 400L, gen)
                 } else if (clip == null || !clip.isOpen) {
                     playMusic(MusicType.BGM)
                 }
@@ -271,11 +322,7 @@ class DesktopChiptuneAudioPlayer : SoundPlayer {
     override fun toggleMute() {
         _isMuted = !_isMuted
         if (_isMuted) {
-            musicExecutor.submit {
-                fadeOutAndClose(activeMusicClip, 150L)
-                activeMusicClip = null
-                currentMusicType = null
-            }
+            stopAllAudio()
         } else {
             val restore = targetMusicType ?: MusicType.TITLE
             playMusic(restore)

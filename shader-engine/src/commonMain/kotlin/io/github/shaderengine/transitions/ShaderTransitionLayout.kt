@@ -30,13 +30,35 @@ import io.github.shaderengine.presets.TransitionPreset
 import kotlinx.coroutines.launch
 
 /**
- * Declarative Compose container for dual-input AGSL and SkSL transitions.
+ * Declarative container for GPU-accelerated dual-input transitions between two Composable views.
  *
- * Captures two distinct Composable hierarchies ([fromContent] and [toContent])
- * into GPU hardware layers and blends them in real time using a dual-input runtime shader
- * ([uniform shader imageA; uniform shader imageB;]).
+ * Captures outgoing ([fromContent]) and incoming ([toContent]) hierarchies into hardware
+ * layers and blends them in real time using a dual-input AGSL/SkSL fragment shader
+ * (`uniform shader imageA; uniform shader imageB;`).
  *
- * Supports interactive horizontal drag scrubbing with spring snap physics.
+ * Supports interactive horizontal swipe scrubbing with spring-physics snapping and
+ * automatic progress tracking. Automatically delegates to [CanvasTransitionLayout] if a pure
+ * canvas preset is specified.
+ *
+ * Example:
+ * ```kotlin
+ * var progress by remember { mutableStateOf(0f) }
+ *
+ * ShaderTransitionLayout(
+ *     progress = progress,
+ *     preset = TransitionPreset.CROSS_ZOOM,
+ *     onProgressChange = { progress = it },
+ *     fromContent = { OutgoingScreen() },
+ *     toContent = { IncomingScreen() }
+ * )
+ * ```
+ *
+ * @param progress Transition interpolation progress between `0.0f` (100% [fromContent]) and `1.0f` (100% [toContent]).
+ * @param preset The [TransitionPreset] defining shader logic, uniforms, and fallback classification.
+ * @param modifier The layout modifier applied to the transition container.
+ * @param onProgressChange Optional callback invoked when the user interactively scrubs the transition.
+ * @param fromContent Composable slot representing the outgoing view.
+ * @param toContent Composable slot representing the incoming view.
  */
 @Composable
 fun ShaderTransitionLayout(

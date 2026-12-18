@@ -33,6 +33,10 @@ class CameraStreamSampler(
     var currentFrame by mutableStateOf<ImageBitmap?>(null)
         private set
 
+    /** Whether an external video/camera feed is actively supplying hardware frames. */
+    var isExternalFeedActive by mutableStateOf(false)
+        private set
+
     private val canvasBitmap = ImageBitmap(width, height)
     private val drawCanvas = Canvas(canvasBitmap)
     private val paint = Paint()
@@ -41,7 +45,15 @@ class CameraStreamSampler(
      * Updates the stream with an external hardware [ImageBitmap] frame.
      */
     fun updateFrame(frame: ImageBitmap) {
+        isExternalFeedActive = true
         currentFrame = frame
+    }
+
+    /**
+     * Resets the external feed status, resuming synthetic generation if enabled.
+     */
+    fun clearExternalFeed() {
+        isExternalFeedActive = false
     }
 
     /**
@@ -70,6 +82,8 @@ class CameraStreamSampler(
      * on desktop JVM and emulators without physical camera permissions.
      */
     fun generateSyntheticFrame(timeSeconds: Float) {
+        if (isExternalFeedActive) return
+
         val barColors = listOf(
             Color(0xFFE5E5E5), // Light Gray
             Color(0xFFC0C000), // Yellow

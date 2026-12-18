@@ -17,6 +17,7 @@ import com.pandulapeter.kubriko.actor.traits.Dynamic
 import com.pandulapeter.kubriko.actor.traits.Overlay
 import com.pandulapeter.kubriko.actor.traits.Unique
 import pro.jayeshseth.bugrush.game.managers.ArenaManager
+import pro.jayeshseth.bugrush.game.managers.GameSessionState
 import pro.jayeshseth.bugrush.game.renderer.IsometricProjection
 
 /**
@@ -39,6 +40,12 @@ class ArenaVoxelRendererActor(
     }
 
     override fun DrawScope.drawToViewport() {
+        val state = arenaManager.sessionState.value
+        // Skip rendering when fully occluded by full-screen opaque UI overlays
+        if (state == GameSessionState.STARTUP || state == GameSessionState.NAME_ENTRY) {
+            return
+        }
+
         val camX = arenaManager.smoothCameraX
         val camY = arenaManager.smoothCameraY
         val zoom = arenaManager.smoothZoom

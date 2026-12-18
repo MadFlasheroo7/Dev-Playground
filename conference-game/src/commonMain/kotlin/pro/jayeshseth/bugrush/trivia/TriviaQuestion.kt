@@ -30,4 +30,13 @@ data class TriviaQuestion(
     val options: List<String>,
     val correctIndex: Int,
     val explanation: String
-)
+) {
+    fun shuffled(): TriviaQuestion {
+        if (options.size <= 1) return this
+        val indexedOptions = options.mapIndexed { idx, opt -> idx to opt }.shuffled()
+        val newOptions = indexedOptions.map { it.second }
+        val newCorrectIndex = indexedOptions.indexOfFirst { it.first == correctIndex }
+        return copy(options = newOptions, correctIndex = newCorrectIndex)
+    }
+}
+

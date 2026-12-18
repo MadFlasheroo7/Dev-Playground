@@ -50,6 +50,12 @@ object ChiptuneSynthesizer {
             SoundEffect.KERNEL_PANIC -> synthesizeKernelPanic()
             SoundEffect.UPGRADE_UNLOCKED -> synthesizeUpgradeUnlocked()
             SoundEffect.DEFLECT -> synthesizeDeflect()
+            SoundEffect.VOICE_OVERCLOCK -> synthesizeVoiceOverclock()
+            SoundEffect.VOICE_TITAN_ALERT -> synthesizeVoiceTitanAlert()
+            SoundEffect.VOICE_ULTIMATE_READY -> synthesizeVoiceUltimateReady()
+            SoundEffect.VOICE_CRISIS_SURGE -> synthesizeVoiceCrisisSurge()
+            SoundEffect.VOICE_RAMPAGE -> synthesizeVoiceRampage()
+            SoundEffect.SFX_ULTIMATE_DETONATION -> synthesizeUltimateDetonation()
         }
     }
 
@@ -305,6 +311,151 @@ object ChiptuneSynthesizer {
             phase += freq / SAMPLE_RATE
             val envelope = (1.0 - t) * (1.0 - t)
             val sample = (triangle(phase) * 0.7 + noise() * 0.3) * envelope
+            writeSample(buffer, i, sample)
+        }
+        return buffer
+    }
+
+    private fun synthesizeVoiceOverclock(): ByteArray {
+        val durationSec = 0.38
+        val totalSamples = (SAMPLE_RATE * durationSec).toInt()
+        val buffer = ByteArray(totalSamples * 2)
+        var carrierPhase = 0.0
+        var formantPhase = 0.0
+
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / totalSamples
+            val syllable = (t * 3.0).toInt().coerceIn(0, 2)
+            val carrierFreq = when (syllable) {
+                0 -> 160.0
+                1 -> 220.0
+                else -> 290.0
+            }
+            val formantFreq = when (syllable) {
+                0 -> 520.0
+                1 -> 780.0
+                else -> 1040.0
+            }
+            carrierPhase += carrierFreq / SAMPLE_RATE
+            formantPhase += formantFreq / SAMPLE_RATE
+
+            val amMod = 0.5 + 0.5 * sin(i.toDouble() / SAMPLE_RATE * 2.0 * PI * 45.0)
+            val envelope = sin(t * PI).coerceIn(0.0, 1.0)
+            val vocoderSample = (square(carrierPhase, 0.4) * 0.6 + triangle(formantPhase) * 0.4) * amMod * envelope
+            writeSample(buffer, i, vocoderSample)
+        }
+        return buffer
+    }
+
+    private fun synthesizeVoiceTitanAlert(): ByteArray {
+        val durationSec = 0.42
+        val totalSamples = (SAMPLE_RATE * durationSec).toInt()
+        val buffer = ByteArray(totalSamples * 2)
+        var phase1 = 0.0
+        var phase2 = 0.0
+
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / totalSamples
+            val carrier = 95.0 + 35.0 * sin(t * PI * 4.0)
+            val formant = 380.0 - 120.0 * t
+            phase1 += carrier / SAMPLE_RATE
+            phase2 += formant / SAMPLE_RATE
+
+            val metallicGrit = if ((i / 60) % 2 == 0) noise() * 0.3 else 0.0
+            val subBuzz = square(phase1, 0.3) * 0.65
+            val resonantPeak = triangle(phase2) * 0.35
+            val envelope = (1.0 - t * 0.5) * sin(t * PI).coerceIn(0.0, 1.0)
+            val sample = (subBuzz + resonantPeak + metallicGrit) * envelope
+            writeSample(buffer, i, sample)
+        }
+        return buffer
+    }
+
+    private fun synthesizeVoiceUltimateReady(): ByteArray {
+        val durationSec = 0.40
+        val totalSamples = (SAMPLE_RATE * durationSec).toInt()
+        val buffer = ByteArray(totalSamples * 2)
+        var phase = 0.0
+
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / totalSamples
+            val step = (t * 4.0).toInt().coerceIn(0, 3)
+            val baseFreq = when (step) {
+                0 -> 440.0
+                1 -> 587.33
+                2 -> 783.99
+                else -> 1046.50
+            }
+            val vibrato = 12.0 * sin(i.toDouble() / SAMPLE_RATE * 2.0 * PI * 35.0)
+            phase += (baseFreq + vibrato) / SAMPLE_RATE
+            val envelope = (1.0 - (t * 4.0 % 1.0) * 0.6) * (1.0 - t * 0.2)
+            val sample = (square(phase, 0.3) * 0.65 + sine(phase * 2.0) * 0.35) * envelope
+            writeSample(buffer, i, sample)
+        }
+        return buffer
+    }
+
+    private fun synthesizeVoiceCrisisSurge(): ByteArray {
+        val durationSec = 0.45
+        val totalSamples = (SAMPLE_RATE * durationSec).toInt()
+        val buffer = ByteArray(totalSamples * 2)
+        var sirenPhase = 0.0
+        var vocoderPhase = 0.0
+
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / totalSamples
+            val sirenFreq = 700.0 + 350.0 * sin(t * PI * 8.0)
+            val vocoderFreq = 180.0
+            sirenPhase += sirenFreq / SAMPLE_RATE
+            vocoderPhase += vocoderFreq / SAMPLE_RATE
+
+            val stutterGating = if ((i / 400) % 2 == 0) 1.0 else 0.2
+            val siren = square(sirenPhase, 0.5) * 0.45
+            val grit = (noise() * 0.35 + square(vocoderPhase, 0.25) * 0.4) * stutterGating
+            val envelope = (1.0 - t * 0.3)
+            val sample = (siren + grit) * envelope
+            writeSample(buffer, i, sample)
+        }
+        return buffer
+    }
+
+    private fun synthesizeVoiceRampage(): ByteArray {
+        val durationSec = 0.36
+        val totalSamples = (SAMPLE_RATE * durationSec).toInt()
+        val buffer = ByteArray(totalSamples * 2)
+        var phase = 0.0
+
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / totalSamples
+            val freq = 280.0 - 150.0 * t
+            phase += freq / SAMPLE_RATE
+            val amGrit = if ((i / 180) % 2 == 0) 1.0 else -0.5
+            val envelope = (1.0 - t * 0.6) * sin(t * PI).coerceIn(0.0, 1.0)
+            val sample = (square(phase, 0.35) * 0.7 + noise() * 0.3) * amGrit * envelope
+            writeSample(buffer, i, sample)
+        }
+        return buffer
+    }
+
+    private fun synthesizeUltimateDetonation(): ByteArray {
+        val durationSec = 0.55
+        val totalSamples = (SAMPLE_RATE * durationSec).toInt()
+        val buffer = ByteArray(totalSamples * 2)
+        var subPhase = 0.0
+        var laserPhase = 0.0
+
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / totalSamples
+            val subFreq = 85.0 * (1.0 - t * 0.65)
+            val laserFreq = 1400.0 * (1.0 - t) * (1.0 - t) + 60.0
+            subPhase += subFreq / SAMPLE_RATE
+            laserPhase += laserFreq / SAMPLE_RATE
+
+            val subBass = square(subPhase, 0.4) * 0.5
+            val laserSweep = triangle(laserPhase) * 0.35
+            val noiseBlast = noise() * (1.0 - t) * (1.0 - t) * 0.6
+            val envelope = (1.0 - t) * (1.0 - t)
+            val sample = (subBass + laserSweep + noiseBlast) * envelope
             writeSample(buffer, i, sample)
         }
         return buffer

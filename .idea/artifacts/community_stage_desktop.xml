@@ -1,0 +1,8 @@
+<component name="ArtifactManager">
+  <artifact type="jar" name="community-stage-desktop">
+    <output-path>$PROJECT_DIR$/community-stage/build/libs</output-path>
+    <root id="archive" name="community-stage-desktop.jar">
+      <element id="module-output" name="DevControls.community-stage.desktopMain" />
+    </root>
+  </artifact>
+</component>

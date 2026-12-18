@@ -25,7 +25,30 @@ actual class PlatformRuntimeShader actual constructor(agslSource: String) {
         null
     }
 
-    internal fun getNativeShader(): android.graphics.Shader? = delegate?.getNativeShader()
+    fun getNativeShader(): android.graphics.Shader? = delegate?.getNativeShader()
+
+    private val nativePaint: android.graphics.Paint by lazy {
+        android.graphics.Paint().apply {
+            isAntiAlias = false
+            isFilterBitmap = true
+        }
+    }
+
+    /**
+     * Draws this runtime shader directly onto an Android [android.graphics.Canvas]
+     * (e.g., a hardware-accelerated [android.view.Surface.lockHardwareCanvas] for video recording).
+     * Returns `true` if drawn, `false` if runtime shaders are unavailable on this API level.
+     */
+    fun drawToAndroidCanvas(
+        canvas: android.graphics.Canvas,
+        width: Float,
+        height: Float
+    ): Boolean {
+        val shader = getNativeShader() ?: return false
+        nativePaint.shader = shader
+        canvas.drawRect(0f, 0f, width, height, nativePaint)
+        return true
+    }
 
     actual fun setFloatUniform(name: String, v1: Float) {
         delegate?.setFloatUniform(name, v1)
@@ -71,6 +94,12 @@ actual class PlatformRuntimeShader actual constructor(agslSource: String) {
     }
 }
 
+/**
+ * Internal hardware abstraction contract for Android-specific shader rendering.
+ *
+ * Decouples the public multiplatform [PlatformRuntimeShader] API from device-specific
+ * API levels (API 33+ Tiramisu vs legacy API 21-32 fallback).
+ */
 private interface AndroidShaderDelegate {
     fun getNativeShader(): android.graphics.Shader?
     fun setFloatUniform(name: String, v1: Float)
@@ -90,6 +119,16 @@ private fun extractUniformNames(source: String): Set<String> {
     return UNIFORM_REGEX.findAll(source).map { it.groupValues[1] }.toSet()
 }
 
+/**
+ * Concrete Android 13+ (API 33 Tiramisu) implementation backed by [android.graphics.RuntimeShader].
+ *
+ * Key responsibilities:
+ * - Pre-parses AGSL source via [declaredUniforms] to guard against Android native crashes
+ *   caused by setting uniforms stripped during AGSL dead-code optimization.
+ * - Bridges Compose [ImageBitmap] instances to native [android.graphics.BitmapShader] samplers.
+ * - Wraps hardware [android.graphics.RenderEffect] creation and multi-effect chaining.
+ * - Caches a single [ShaderBrush] to ensure zero allocations per frame tick.
+ */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class AndroidTiramisuShaderDelegate(agslSource: String) : AndroidShaderDelegate {
     private val declaredUniforms = extractUniformNames(agslSource)

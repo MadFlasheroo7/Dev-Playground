@@ -90,21 +90,11 @@ class TriviaAndLeaderboardTest {
     }
 
     @Test
-    fun testWeaponCyclingCheat() {
+    fun testMultiProjectileWeaponFiringModes() {
         val player = pro.jayeshseth.bugrush.game.actors.PlayerVoxelActor(
             1000f, 1000f, archetype = pro.jayeshseth.bugrush.game.actors.PlayerArchetype.CYBER_CODER
         )
         assertEquals(pro.jayeshseth.bugrush.game.actors.WeaponType.RAPID_BYTE_BLASTER, player.activeWeapon)
-
-        // Cycle through all 6 weapons
-        val w1 = player.cycleWeapon()
-        val w2 = player.cycleWeapon()
-        val w3 = player.cycleWeapon()
-        val w4 = player.cycleWeapon()
-        val w5 = player.cycleWeapon()
-        val w6 = player.cycleWeapon()
-
-        assertEquals(pro.jayeshseth.bugrush.game.actors.WeaponType.RAPID_BYTE_BLASTER, w6, "Should loop back to start")
 
         // Switch to Nova 360 Blaster and verify 16-way radial projectile burst
         player.activeWeapon = pro.jayeshseth.bugrush.game.actors.WeaponType.NOVA_360_BLASTER

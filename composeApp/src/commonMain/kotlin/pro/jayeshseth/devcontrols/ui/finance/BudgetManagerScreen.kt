@@ -604,7 +604,7 @@ fun BudgetManagerScreen(onBack: () -> Unit) {
                                         val momColor = if (momDelta <= 0) AccentEmerald else AccentRed
                                         Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(momColor.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
                                             Text(
-                                                "${if (momDelta <= 0) "↓" else "↑"} ₹${Math.abs(momDelta).toInt()} ($momPct%) vs last month",
+                                                "${if (momDelta <= 0) "↓" else "↑"} ₹${kotlin.math.abs(momDelta).toInt()} ($momPct%) vs last month",
                                                 color = momColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold
                                             )
                                         }
